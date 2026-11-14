@@ -71,11 +71,10 @@ def run_init_wizard(target_config: str = "config/config.yaml", interactive: bool
         print("\n🔒 Safety Mode: DRAFT REVIEW is enabled by default.")
         print("   The AI will generate drafts without auto-sending to real customers.")
 
-        # Write to target
-        target_path = project_root / target_config
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(target_path, "w", encoding="utf-8") as fh:
-            yaml.dump(cfg, fh, default_flow_style=False, sort_keys=False)
+        # Write to target using SettingsService (atomically saves config to YAML and secrets to .env)
+        from src.utils.settings_service import SettingsService
+        service = SettingsService(config_path=target_config)
+        service.save_settings(cfg)
 
         print("\n" + "=" * 60)
         print(f"✅ Configuration successfully saved to: {target_path}")
