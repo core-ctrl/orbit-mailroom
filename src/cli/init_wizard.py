@@ -71,16 +71,35 @@ def run_init_wizard(target_config: str = "config/config.yaml", interactive: bool
         print("\n🔒 Safety Mode: DRAFT REVIEW is enabled by default.")
         print("   The AI will generate drafts without auto-sending to real customers.")
 
+        # 5. Deployment Intent
+        print("\nWhere do you plan to run Orbit Mailroom?")
+        print("  1) Just trying it out on my laptop (Local testing / demo)")
+        print("  2) Always-on server (24/7 support on VPS / Docker / PaaS)")
+        env_choice = input("Enter choice [1-2] (default: 1): ").strip() or "1"
+
+        if env_choice == "2":
+            print("\n📌 24/7 Server Deployment Notice:")
+            print("   Mailroom only reads and answers email while the engine is running.")
+            print("   For 24/7 operation, deploy via Docker Compose on an always-on VPS:")
+            print("     docker compose up -d")
+            print("   (See docs/deploy/vps.md for VPS setup, and docs/deploy/railway_render.md for PaaS)")
+        else:
+            print("\n💡 Laptop / Local Testing Notice:")
+            print("   Mailroom will process emails while this machine is running and awake.")
+            print("   When your laptop sleeps or closes, email processing pauses.")
+            print("   Deploy to an always-on server whenever you are ready for 24/7 automation.")
+
         # Write to target using SettingsService (atomically saves config to YAML and secrets to .env)
         from src.utils.settings_service import SettingsService
         service = SettingsService(config_path=target_config)
         service.save_settings(cfg)
 
         print("\n" + "=" * 60)
-        print(f"✅ Configuration successfully saved to: {target_path}")
+        print(f"✅ Configuration successfully saved to: {target_config}")
         print("You can now run:")
         print("  python src/main.py --test-connections")
         print("  python src/main.py")
+        print("  python src/web/server.py")
         print("=" * 60 + "\n")
     else:
         # Non-interactive fallback: copy SaaS starter kit

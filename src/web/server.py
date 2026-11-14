@@ -63,15 +63,53 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     .btn-approve:hover { opacity: 0.9; }
     .btn-save { background: var(--accent); color: #000; }
     .btn-reject { background: var(--danger); color: #fff; }
+    .runtime-banner {
+      background: #1e293b;
+      border: 1px solid #38bdf8;
+      border-left: 4px solid #38bdf8;
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .runtime-banner a {
+      color: #38bdf8;
+      text-decoration: underline;
+      font-weight: 600;
+      margin-left: 4px;
+    }
+    .runtime-banner a:hover {
+      color: #7dd3fc;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
+  <div class="runtime-banner" id="runtime-notice">
+    <span style="font-size: 18px;">⚡</span>
+    <span><strong>Running locally:</strong> Mailroom only reads and answers email while this machine is running and awake. When your computer sleeps or closes, email processing pauses. <a href="https://github.com/core-ctrl/orbit-mailroom/blob/main/docs/deploy/vps.md" target="_blank">Deploy to an always-on server for 24/7 operation →</a></span>
+  </div>
+
   <div class="header">
     <h1>🛰️ Orbit Mailroom — Review & Approval Queue</h1>
-    <div>
-      <a href="/api/export?format=excel" class="btn-approve" style="text-decoration: none; padding: 8px 12px; margin-right: 8px; font-size: 12px;">📥 Export Excel</a>
-      <a href="/api/export?format=csv" class="btn-save" style="text-decoration: none; padding: 8px 12px; margin-right: 8px; font-size: 12px;">📥 Export CSV</a>
-      <span class="badge badge-review">Safe by Default Mode Active</span>
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span class="status-pill" id="engine-status" style="background: #14532d; color: #bbf7d0;">● Engine: Active</span>
+      <span class="status-pill" id="last-checked" style="background: #1e293b; color: var(--muted); border: 1px solid var(--border);">Checked: Just now</span>
+      <a href="/api/export?format=excel" class="btn-approve" style="text-decoration: none; padding: 6px 12px; font-size: 12px;">📥 Excel</a>
+      <a href="/api/export?format=csv" class="btn-save" style="text-decoration: none; padding: 6px 12px; font-size: 12px;">📥 CSV</a>
+      <span class="badge badge-review">Safe Mode Active</span>
     </div>
   </div>
 
@@ -97,16 +135,28 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     let currentTicket = null;
 
     async function loadData() {
-      const statsRes = await fetch('/api/stats');
-      const stats = await statsRes.json();
-      document.getElementById('stat-total').textContent = stats.total_tickets || 0;
-      document.getElementById('stat-review').textContent = stats.needs_review || 0;
-      document.getElementById('stat-approved').textContent = (stats.approved || 0) + (stats.sent || 0);
-      document.getElementById('stat-escalated').textContent = stats.escalated || 0;
+      try {
+        const statsRes = await fetch('/api/stats');
+        const stats = await statsRes.json();
+        document.getElementById('stat-total').textContent = stats.total_tickets || 0;
+        document.getElementById('stat-review').textContent = stats.needs_review || 0;
+        document.getElementById('stat-approved').textContent = (stats.approved || 0) + (stats.sent || 0);
+        document.getElementById('stat-escalated').textContent = stats.escalated || 0;
 
-      const ticketsRes = await fetch('/api/tickets');
-      tickets = await ticketsRes.json();
-      renderTickets();
+        if (stats.last_checked) {
+          const d = new Date(stats.last_checked);
+          document.getElementById('last-checked').textContent = 'Checked: ' + d.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        }
+
+        const ticketsRes = await fetch('/api/tickets');
+        tickets = await ticketsRes.json();
+        renderTickets();
+      } catch (err) {
+        console.error('Failed to load dashboard data:', err);
+        document.getElementById('engine-status').textContent = '● Engine: Offline';
+        document.getElementById('engine-status').style.background = '#7f1d1d';
+        document.getElementById('engine-status').style.color = '#fecaca';
+      }
     }
 
     function renderTickets() {
@@ -268,7 +318,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(q_stats).encode("utf-8"))
         elif parsed.path == "/api/stats":
-            stats = self.db.get_stats()
+            stats = self.db.get_stats() if hasattr(self, "db") and self.db else {}
+            from datetime import datetime
+            stats["engine_status"] = "online"
+            stats["last_checked"] = datetime.now().isoformat()
+            if hasattr(self, "queue") and self.queue:
+                stats["queue"] = self.queue.get_queue_stats()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()

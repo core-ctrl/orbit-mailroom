@@ -12,7 +12,7 @@
 
 > **Status:** `v1.2` (Early release). Safe by default — all outbound replies require human approval until you explicitly enable auto-send.
 
-[Installation](#-installation-procedure) • [Architecture](#-architecture--pipeline-flow) • [Limitations](#️-honest-limitations) • [Providers](#-supported-model-providers) • [Configuration](#-configuration-guide) • [Docker Compose](#-docker-compose-deployment)
+[Installation](#-installation-procedure) • [Where to Run](#-run-mailroom-247-where-it-can-run) • [Limitations](#️-honest-limitations) • [Providers](#-supported-model-providers) • [Configuration](#-configuration-guide) • [Docker Compose](#-docker-compose-deployment)
 
 </div>
 
@@ -264,6 +264,27 @@ python src/main.py --export excel
 # Export to clean CSV:
 python src/main.py --export csv
 ```
+
+---
+
+## 🌐 Run Mailroom 24/7 (Where It Can Run)
+
+> **Mailroom only reads and answers email while it is actively running.**
+> Running Mailroom on your laptop is great for trying it out, running setup, and checking the review queue. However, when your laptop sleeps or closes, email processing pauses: no new emails are read and no replies are sent.
+>
+> For production 24/7 operation, deploy Mailroom to an always-on host: a VPS, an always-on container platform with persistent storage (Render, Railway, Fly.io), or a home server.
+
+| Where | Good for | Notes | Guide |
+|---|---|---|---|
+| **Laptop / Desktop** | Trying it out, setup, demo mode, review queue | Pauses when computer sleeps or closes; no replies or emails processed while asleep. | [Quickstart](#-step-by-step-setup) |
+| **VPS** (Hetzner, DigitalOcean, Linode, Oracle Free) | **Best choice for 24/7** | Full control, lowest cost ($4–$6/mo), runs reliably with Docker Compose. | [VPS Guide](docs/deploy/vps.md) |
+| **Render, Railway, Fly.io** | 24/7 without managing a Linux server | Requires a **persistent disk/volume** for SQLite and ChromaDB, plus a non-sleeping plan. | [PaaS Guide](docs/deploy/railway_render.md) |
+| **Home Server / Raspberry Pi** | Hobbyists, home labs, private use | Always on, but you handle power/uptime. Builds natively for ARM64 and x86_64. | [Home Server Guide](docs/deploy/home_server.md) |
+| **Company's Own Servers** | Privacy-conscious enterprise teams | Runs on internal hardware or air-gapped networks with 100% data sovereignty. | [Docker Compose](#-docker-compose-deployment) |
+
+> [!WARNING]
+> **Vercel and Netlify are not suitable.**
+> Serverless platforms run short-lived, ephemeral functions that terminate after seconds. They provide no persistent local disk for SQLite and ChromaDB vector embeddings, and cannot host long-running background workers or persistent IMAP connections. The engine requires an always-on host.
 
 ---
 

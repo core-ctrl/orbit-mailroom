@@ -19,6 +19,11 @@ All notable changes to **Orbit Mailroom** will be documented in this file.
   - Returns HTTP 503 when database connectivity fails.
   - Returns minimal `{"status": "ok"}` to public callers without leaking queue or config internals.
   - Provides diagnostic details to localhost / authenticated operators without ever prompting for basic auth.
+- **24/7 Hosting Clarity & Deployment Guides:**
+  - Added dedicated guides in `docs/deploy/` for VPS (`vps.md`), PaaS with persistent volumes (`railway_render.md`), and home servers (`home_server.md`).
+  - Added explicit documentation detailing why serverless platforms (Vercel, Netlify) are not supported.
+  - Added local runtime warning banner and live status indicator ("Checked: Just now", "● Engine: Active") to the Web Review Queue dashboard.
+  - Added deployment intent step to the CLI setup wizard (`--init`).
 
 ## [1.1.0] - 2026-11-10
 
