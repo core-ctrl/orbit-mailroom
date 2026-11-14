@@ -8,7 +8,7 @@ formatted context string for downstream LLM consumption.
 from typing import Any, Dict, List, Optional
 
 from src.rag.knowledge_base import KnowledgeBase
-from src.rag.models import RetrievalResult
+from src.rag.models import Chunk, RetrievalResult
 from src.utils.exceptions import RAGRetrievalError
 from src.utils.logger import get_logger
 
@@ -368,10 +368,20 @@ class Retriever:
             content = documents[i] if i < len(documents) else ""
             metadata = metadatas[i] if i < len(metadatas) else {}
 
+            chunk = Chunk(
+                id=chunk_id,
+                content=content,
+                document_id=metadata.get("document_id", "") if metadata else "",
+                metadata=metadata or {},
+                chunk_index=int(metadata.get("chunk_index", 0)) if metadata else 0,
+            )
             result = RetrievalResult(
+                chunk=chunk,
                 chunk_id=chunk_id,
                 content=content,
                 score=round(score, 4),
+                relevance_score=round(score, 4),
+                source=metadata.get("source", metadata.get("document_id", "knowledge_base")) if metadata else "knowledge_base",
                 metadata=metadata or {},
                 document_id=metadata.get("document_id", "") if metadata else "",
             )

@@ -60,11 +60,45 @@ class RetrievalResult(BaseModel):
         chunk: The matched chunk.
         relevance_score: Cosine-similarity or distance score in ``[0, 1]``.
         source: Source label for provenance tracking.
+        chunk_id: Identifier of the matched chunk.
+        content: Text content of the chunk.
+        score: Relevance score alias.
+        metadata: Chunk metadata.
+        document_id: Parent document ID.
     """
 
-    chunk: Chunk
-    relevance_score: float = Field(ge=0.0, le=1.0)
-    source: str
+    chunk: Optional[Chunk] = None
+    relevance_score: float = 0.0
+    source: str = ""
+    chunk_id: str = ""
+    content: str = ""
+    score: float = 0.0
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+    document_id: str = ""
+
+    def model_post_init(self, __context: Any) -> None:
+        if self.chunk is not None:
+            if not self.content:
+                self.content = self.chunk.content
+            if not self.chunk_id:
+                self.chunk_id = self.chunk.id
+            if not self.metadata:
+                self.metadata = self.chunk.metadata
+            if not self.document_id:
+                self.document_id = self.chunk.document_id
+        elif self.chunk_id or self.content:
+            self.chunk = Chunk(
+                id=self.chunk_id,
+                content=self.content,
+                document_id=self.document_id,
+                metadata=self.metadata,
+            )
+        if not self.score and self.relevance_score:
+            self.score = self.relevance_score
+        elif not self.relevance_score and self.score:
+            self.relevance_score = self.score
+        if not self.source and self.metadata:
+            self.source = str(self.metadata.get("source", self.document_id or "knowledge_base"))
 
 
 class IngestionReport(BaseModel):
