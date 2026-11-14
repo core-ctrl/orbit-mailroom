@@ -15,3 +15,4 @@ Acme Cloud offers flexible subscription plans tailored for teams of all sizes:
 - Subscriptions can be canceled at any time from the dashboard under **Billing > Manage Plan**.
 - Cancellations remain active until the end of the current billing cycle.
 - We offer a 14-day money-back guarantee for new sign-ups. For refund requests within 14 days, contact billing support at `billing@acmecloud.io`.
+

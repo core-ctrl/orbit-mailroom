@@ -22,3 +22,4 @@ A clear and concise description of what you expected to happen.
  - OS: [e.g. Windows / Ubuntu / macOS]
  - Python version: [e.g. 3.12]
  - AI Provider: [e.g. Ollama llama3.2 / OpenAI gpt-4o-mini]
+

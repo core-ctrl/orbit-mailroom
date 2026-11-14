@@ -21,3 +21,4 @@ Examples of unacceptable behavior:
 ## Scope
 
 This Code of Conduct applies within all community spaces, including repositories, issue trackers, and direct communication regarding the project.
+

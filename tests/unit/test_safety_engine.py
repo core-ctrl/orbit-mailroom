@@ -43,3 +43,4 @@ def test_loop_and_bot_detection():
 
     # Real human sender
     assert engine.is_loop_or_bot({}, "sarah@clientcorp.io") is False
+

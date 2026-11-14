@@ -31,4 +31,5 @@ def get_email_sender(email_config: Dict[str, Any], safety_config: Dict[str, Any]
         return DraftOnlyEmailSender()
 
     logger.info("Auto-send enabled: Using SMTP EmailSender.")
-    return EmailSender(email_config)
+    return EmailSender(email_config, safety_config=safety)
+

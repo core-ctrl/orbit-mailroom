@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from typing import Any, Dict, Optional
 
 import requests
@@ -26,8 +27,7 @@ logger = get_logger(__name__)
 # Extraction prompt
 # ---------------------------------------------------------------------------
 EXTRACTION_PROMPT = """\
-You are an expert sales and support analyst. Analyse the following customer email \
-and extract the key information.
+You are an expert support analyst. Read the customer email and extract structured data.
 
 Subject: {subject}
 
@@ -36,15 +36,16 @@ Body:
 
 Extract and return a JSON object with EXACTLY these fields:
 {{
-  "company_name": "name of the customer's company (or empty string if not mentioned)",
-  "contact": "name of the person who sent the email (or empty string)",
-  "requirement": "a clear, concise description of what the customer needs or the issue they are facing",
-  "product": "any specific product, service, or plan mentioned (or empty string)",
-  "priority": "one of: low | medium | high | critical",
-  "email_type": "classify the email as ONE of: Sales Inquiry | Technical Issue | Billing | Product Inquiry | Junk / Spam | Other"
+  "company_name": "name of company or empty string",
+  "contact": "sender name or empty string",
+  "requirement": "concise description of request or problem",
+  "product": "specific product/plan mentioned or empty string",
+  "priority": "low | medium | high | critical",
+  "email_type": "Sales Inquiry | Technical Issue | Billing | Product Inquiry | Junk / Spam | Other",
+  "needs_solution": true/false (false for spam, automated newsletters, or simple thanks; true for technical or sales inquiries)
 }}
 
-Return ONLY valid JSON. No explanation, no markdown, no code fences.
+Return ONLY raw valid JSON. No markdown fences.
 """
 
 # ---------------------------------------------------------------------------
@@ -90,10 +91,22 @@ class OllamaClient(BaseLLMProvider):
         self._api_key = config.get("api_key", "")
 
         self._session = requests.Session()
+        self.fallback_count = 0
+        self.max_concurrent_calls = int(config.get("max_concurrent_calls", 2))
+        self._semaphore = threading.Semaphore(self.max_concurrent_calls)
+
+        model_str = str(self._model).lower()
+        if any(tag in model_str for tag in ["1b", "2b", "3b", "tiny", "small"]):
+            logger.warning(
+                "⚠️ Selected local model '%s' has fewer than 7B parameters. "
+                "JSON extraction accuracy and complex instruction-following may be reduced. "
+                "For production workloads, a 7B+ model (e.g., llama3:8b, mistral:7b) or a cloud API is recommended.",
+                self._model,
+            )
 
         logger.info(
-            "OllamaClient initialised: base_url=%s model=%s",
-            self._base_url, self._model,
+            "OllamaClient initialised: base_url=%s model=%s max_concurrent=%d",
+            self._base_url, self._model, self.max_concurrent_calls,
         )
 
     # ------------------------------------------------------------------
@@ -126,6 +139,23 @@ class OllamaClient(BaseLLMProvider):
         raw = self._generate(prompt)
 
         result = self._parse_json(raw, context="extraction")
+        if not result or not isinstance(result, dict) or "requirement" not in result:
+            logger.warning("Merged extraction JSON failed validation. Retrying once with JSON repair prompt...")
+            repair_prompt = f"Convert this text into strictly valid JSON matching the schema:\n{raw}"
+            raw_retry = self._generate(repair_prompt)
+            result = self._parse_json(raw_retry, context="extraction_retry")
+            if not result or not isinstance(result, dict) or "requirement" not in result:
+                logger.error("JSON repair retry failed. Triggering fallback flow.")
+                self.fallback_count += 1
+                result = {
+                    "company_name": "",
+                    "contact": getattr(email, "sender", "Customer"),
+                    "requirement": getattr(email, "subject", ""),
+                    "product": "",
+                    "priority": "medium",
+                    "email_type": "Other",
+                    "needs_solution": True,
+                }
 
         # Ensure all expected keys are present with string defaults
         defaults = {
@@ -135,10 +165,15 @@ class OllamaClient(BaseLLMProvider):
             "product": "",
             "priority": "medium",
             "email_type": "Other",
+            "needs_solution": True,
         }
         for key, default in defaults.items():
-            if key not in result or not isinstance(result[key], str):
+            if key not in result:
                 result[key] = default
+
+        # If email_type is junk or spam, force needs_solution to False
+        if any(kw in str(result.get("email_type", "")).lower() for kw in ["junk", "spam", "promo"]):
+            result["needs_solution"] = False
 
         # Normalise priority
         valid_priorities = {"low", "medium", "high", "critical"}
@@ -213,51 +248,52 @@ class OllamaClient(BaseLLMProvider):
 
         last_exc: Optional[Exception] = None
 
-        for attempt in range(1, self._retry_attempts + 1):
-            try:
-                logger.debug(
-                    "Ollama request attempt %d/%d (model=%s)",
-                    attempt, self._retry_attempts, self._model,
-                )
-                response = self._session.post(
-                    f"{self._base_url}/api/generate",
-                    json=payload,
-                    headers=headers,
-                    timeout=self._timeout,
-                )
-
-                if response.status_code != 200:
-                    raise LLMError(
-                        f"Ollama returned HTTP {response.status_code}: {response.text[:300]}"
+        with self._semaphore:
+            for attempt in range(1, self._retry_attempts + 1):
+                try:
+                    logger.debug(
+                        "Ollama request attempt %d/%d (model=%s)",
+                        attempt, self._retry_attempts, self._model,
+                    )
+                    response = self._session.post(
+                        f"{self._base_url}/api/generate",
+                        json=payload,
+                        headers=headers,
+                        timeout=self._timeout,
                     )
 
-                data = response.json()
-                text = data.get("response", "").strip()
-                logger.debug("Ollama response received (%d chars)", len(text))
-                return text
+                    if response.status_code != 200:
+                        raise LLMError(
+                            f"Ollama returned HTTP {response.status_code}: {response.text[:300]}"
+                        )
 
-            except requests.exceptions.Timeout as exc:
-                last_exc = LLMTimeoutError(
-                    f"Ollama request timed out after {self._timeout}s (attempt {attempt})"
-                )
-                logger.warning(str(last_exc))
+                    data = response.json()
+                    text = data.get("response", "").strip()
+                    logger.debug("Ollama response received (%d chars)", len(text))
+                    return text
 
-            except requests.exceptions.ConnectionError as exc:
-                last_exc = LLMError(
-                    f"Cannot connect to Ollama at {self._base_url} (attempt {attempt}): {exc}"
-                )
-                logger.warning(str(last_exc))
-                if attempt == self._retry_attempts:
-                    logger.warning("Ollama connection failed. Falling back to MOCK response for demonstration.")
-                    return self._get_mock_response(prompt)
+                except requests.exceptions.Timeout as exc:
+                    last_exc = LLMTimeoutError(
+                        f"Ollama request timed out after {self._timeout}s (attempt {attempt})"
+                    )
+                    logger.warning(str(last_exc))
 
-            except LLMError:
-                raise
+                except requests.exceptions.ConnectionError as exc:
+                    last_exc = LLMError(
+                        f"Cannot connect to Ollama at {self._base_url} (attempt {attempt}): {exc}"
+                    )
+                    logger.warning(str(last_exc))
+                    if attempt == self._retry_attempts:
+                        logger.warning("Ollama connection failed. Falling back to MOCK response for demonstration.")
+                        return self._get_mock_response(prompt)
 
-            except Exception as exc:
-                raise LLMError(f"Unexpected error calling Ollama: {exc}") from exc
+                except LLMError:
+                    raise
 
-        raise last_exc or LLMError("All Ollama retry attempts exhausted.")
+                except Exception as exc:
+                    raise LLMError(f"Unexpected error calling Ollama: {exc}") from exc
+
+            raise last_exc or LLMError("All Ollama retry attempts exhausted.")
 
     # ------------------------------------------------------------------
     # Private helpers

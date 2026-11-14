@@ -25,6 +25,7 @@ class MockLLMProvider(BaseLLMProvider):
         elif "junk" in subject.lower() or "promo" in body.lower():
             email_type = "Junk / Spam"
 
+        needs_sol = email_type not in ("Junk / Spam", "Promotional")
         return {
             "company_name": "Acme Partner Corp",
             "contact": getattr(email, "sender", "Customer").split("<")[0].strip() or "Customer",
@@ -32,6 +33,7 @@ class MockLLMProvider(BaseLLMProvider):
             "product": "Acme Cloud Platform",
             "priority": "medium",
             "email_type": email_type,
+            "needs_solution": needs_sol,
         }
 
     def generate_solution(self, extracted: Dict[str, Any], context: str) -> str:
@@ -45,3 +47,4 @@ class MockLLMProvider(BaseLLMProvider):
 
     def test_connection(self) -> bool:
         return True
+

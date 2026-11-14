@@ -74,3 +74,4 @@ class SafetyEngine:
             return True
 
         return False
+

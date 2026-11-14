@@ -10,8 +10,15 @@ class BaseEmailSender(ABC):
     """Abstract base class for email dispatchers."""
 
     @abstractmethod
-    def send_email(self, to_address: str, subject: str, body: str) -> bool:
-        """Send an email to a recipient.
+    def send_email(
+        self,
+        to_address: str,
+        subject: str,
+        body: str,
+        in_reply_to: str | None = None,
+        references: str | None = None,
+    ) -> bool:
+        """Send an email to a recipient with thread preservation headers.
 
         Returns:
             True if sent successfully, False otherwise.
@@ -26,3 +33,4 @@ class BaseEmailSender(ABC):
             True if healthy, False otherwise.
         """
         pass
+

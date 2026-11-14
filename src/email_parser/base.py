@@ -27,3 +27,4 @@ class BaseEmailSource(ABC):
             True if healthy, False otherwise.
         """
         pass
+

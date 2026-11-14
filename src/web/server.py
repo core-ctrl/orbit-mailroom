@@ -7,12 +7,18 @@ Runs on standard library http.server (Zero external dependencies).
 from __future__ import annotations
 import json
 import urllib.parse
-from http.server import HTTPServer, BaseHTTPRequestHandler
+try:
+    from http.server import ThreadingHTTPServer as ServerClass
+except ImportError:
+    from http.server import HTTPServer as ServerClass
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Dict
 
 from src.utils.config_loader import ConfigLoader
 from src.utils.database import DatabaseManager
+from src.excel.excel_manager import ExcelManager
+from src.queue.job_queue import JobQueue
 from src.response.factory import get_email_sender
 
 DASHBOARD_HTML = """<!DOCTYPE html>
@@ -60,7 +66,11 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 <body>
   <div class="header">
     <h1>🛡️ Open Support Desk — Review & Approval Queue</h1>
-    <div><span class="badge badge-review">Safe by Default Mode Active</span></div>
+    <div>
+      <a href="/api/export?format=excel" class="btn-approve" style="text-decoration: none; padding: 8px 12px; margin-right: 8px; font-size: 12px;">📥 Export Excel</a>
+      <a href="/api/export?format=csv" class="btn-save" style="text-decoration: none; padding: 8px 12px; margin-right: 8px; font-size: 12px;">📥 Export CSV</a>
+      <span class="badge badge-review">Safe by Default Mode Active</span>
+    </div>
   </div>
 
   <div class="stats-grid" id="stats">
@@ -191,6 +201,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
 class DashboardHandler(BaseHTTPRequestHandler):
     db: DatabaseManager
+    queue: JobQueue
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -199,6 +210,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
             self.wfile.write(DASHBOARD_HTML.encode("utf-8"))
+        elif parsed.path == "/api/queue":
+            q_stats = self.queue.get_queue_stats() if hasattr(self, "queue") and self.queue else {}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(q_stats).encode("utf-8"))
         elif parsed.path == "/api/stats":
             stats = self.db.get_stats()
             self.send_response(200)
@@ -211,6 +228,25 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps(tickets).encode("utf-8"))
+        elif parsed.path == "/api/export":
+            query = urllib.parse.parse_qs(parsed.query)
+            fmt = query.get("format", ["excel"])[0].lower()
+            excel = ExcelManager()
+            if fmt == "csv":
+                filepath = excel.export_to_csv(self.db)
+                mimetype = "text/csv"
+            else:
+                filepath = excel.export_from_db(self.db)
+                mimetype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            
+            with open(filepath, "rb") as f:
+                data = f.read()
+
+            self.send_response(200)
+            self.send_header("Content-Type", mimetype)
+            self.send_header("Content-Disposition", f'attachment; filename="{Path(filepath).name}"')
+            self.end_headers()
+            self.wfile.write(data)
         else:
             self.send_response(404)
             self.end_headers()
@@ -232,6 +268,77 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps({"success": True}).encode("utf-8"))
+        elif len(parts) == 3 and parts[0] == "api" and parts[1] == "queue" and parts[2] == "retry":
+            retried = self.queue.retry_all_failed() if hasattr(self, "queue") and self.queue else 0
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"success": True, "retried": retried}).encode("utf-8"))
+        elif len(parts) == 3 and parts[0] == "api" and parts[1] == "webhook" and parts[2] == "email":
+            import time
+            length = int(self.headers.get("Content-Length", 0))
+            raw_body = self.rfile.read(length)
+            try:
+                data = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            except Exception:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"error": "Invalid JSON body"}).encode("utf-8"))
+                return
+
+            sender = data.get("sender") or data.get("from") or data.get("From") or ""
+            subject = data.get("subject") or data.get("Subject") or ""
+            body = (
+                data.get("body")
+                or data.get("text")
+                or data.get("stripped-text")
+                or data.get("body-plain")
+                or data.get("html")
+                or ""
+            )
+            email_id = (
+                data.get("id")
+                or data.get("message_id")
+                or data.get("Message-ID")
+                or data.get("Message-Id")
+                or f"webhook-{int(time.time()*1000)}"
+            )
+
+            if not subject and not body:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"error": "Missing required fields: subject or body"}).encode("utf-8"))
+                return
+
+            raw_email = {
+                "id": str(email_id),
+                "sender": str(sender),
+                "subject": str(subject),
+                "body": str(body),
+                "message_id": str(email_id),
+                "in_reply_to": data.get("in_reply_to") or data.get("In-Reply-To"),
+                "references": data.get("references") or data.get("References"),
+                "source": "webhook",
+            }
+
+            if hasattr(self, "queue") and self.queue:
+                enqueued = self.queue.enqueue(raw_email)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(
+                    json.dumps({
+                        "status": "enqueued" if enqueued else "duplicate",
+                        "email_id": str(email_id),
+                    }).encode("utf-8")
+                )
+            else:
+                self.send_response(503)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"error": "Queue service unavailable"}).encode("utf-8"))
         else:
             self.send_response(404)
             self.end_headers()
@@ -242,9 +349,11 @@ def start_dashboard(port: int = 8080, config_path: str = "config/config.yaml") -
     config = ConfigLoader(config_path).config
     db = DatabaseManager(config["output"]["database_path"])
     db.init()
+    queue = JobQueue(config["output"]["database_path"])
 
     DashboardHandler.db = db
-    server = HTTPServer(("0.0.0.0", port), DashboardHandler)
+    DashboardHandler.queue = queue
+    server = ServerClass(("0.0.0.0", port), DashboardHandler)
     print(f"\n🚀 Open Support Desk Dashboard running at: http://localhost:{port}")
     print("Press Ctrl+C to stop the dashboard server.\n")
     try:
@@ -256,3 +365,4 @@ def start_dashboard(port: int = 8080, config_path: str = "config/config.yaml") -
 
 if __name__ == "__main__":
     start_dashboard()
+

@@ -2,6 +2,40 @@
 
 All notable changes to **Open Support Desk** will be documented in this file.
 
+## [1.1.0] - 2026-11-10
+
+### Fixed & Enhanced (Bottleneck Resolution)
+- **Step 1: Multi-Threaded Dashboard Server:**
+  - Upgraded HTTP server to `ThreadingHTTPServer` to eliminate single-threaded request blocking.
+  - Enabled SQLite WAL mode (`PRAGMA journal_mode=WAL;`) and 5000ms busy timeout for concurrent dashboard reads during active processing.
+- **Step 2: SQLite Source of Truth & On-Demand Excel/CSV Export:**
+  - Eliminated live Excel file-locking crashes when `tracking.xlsx` is open in Microsoft Excel.
+  - Writes occur exclusively to SQLite during pipeline execution.
+  - Added on-demand export via CLI (`python src/main.py --export [excel|csv]`) and web dashboard buttons (`📥 Export Excel`, `📥 Export CSV`).
+  - Added one-time migration for legacy `tracking.xlsx` rows into SQLite.
+- **Step 3: Conversation Thread Tracking:**
+  - Extracted and tracked RFC-5322 `Message-ID`, `In-Reply-To`, `References`, and `Thread-Index` headers.
+  - Added SQLite thread linking with parent message history injection into LLM prompts for context-aware customer follow-ups.
+  - Outgoing drafts preserve reply headers for compliant email client threading.
+- **Step 4: Fewer LLM Calls Per Email:**
+  - Merged extraction and classification into a single unified JSON LLM call with `needs_solution: bool`.
+  - Added automated JSON repair retry prompt and graceful fallback.
+  - Inquiries not requiring solutions (e.g. spam, automated receipts, simple gratitude) bypass Call 2, reducing LLM calls by 50%.
+- **Step 5: Decoupled Persistent Worker Queue:**
+  - Introduced SQLite-backed `JobQueue` supporting states: `pending`, `processing`, `done`, `failed`, `dead_letter`.
+  - Atomic job claim and stale lock recovery for worker crash resilience.
+  - Built-in multi-threaded `WorkerPool` with configurable concurrency (`--workers N`) and `--enqueue-only` mode.
+  - Dashboard API endpoints for queue metrics (`/api/queue`) and dead-letter retry (`/api/queue/retry`).
+- **Step 6: Ingestion & Sending Reliability:**
+  - Added RFC 2177 IMAP IDLE support with automatic fallback to polling when IDLE is unavailable.
+  - Persistent IMAP connection with automatic reconnection on drops.
+  - Incoming webhook receiver (`POST /api/webhook/email`) supporting SendGrid, Mailgun, and custom JSON payloads.
+  - SMTP send rate limiting with configurable inter-email delay (`min_send_interval_s`) and daily circuit breaker (`max_daily_sends`).
+- **Step 7: LLM Provider Concurrency Controls & Retry Backoff:**
+  - Configurable `max_concurrent_calls` bounded by concurrency semaphores per provider.
+  - Exponential backoff retry for HTTP 429 (rate limits) and 5xx server errors in cloud providers.
+  - Startup diagnostics reporting active provider, measured latency, and parameter warnings for local models < 7B.
+
 ## [1.0.0] - 2026-11-10
 
 ### Added
@@ -21,3 +55,4 @@ All notable changes to **Open Support Desk** will be documented in this file.
   - `--stats`: Analytics summary.
   - `--dry-run`: Safe dry run mode.
 - **Full Test Suite:** 23 automated unit and integration tests passing across Python 3.10, 3.11, and 3.12.
+

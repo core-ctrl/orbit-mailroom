@@ -44,3 +44,4 @@ def test_email_sender_factory_opt_in():
     # When auto_send is True, real EmailSender is returned
     sender = get_email_sender({"smtp_server": "smtp.gmail.com", "username": "a", "password": "b"}, {"auto_send": True})
     assert isinstance(sender, EmailSender)
+

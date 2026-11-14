@@ -34,12 +34,19 @@ def run_health_checks(config_path: str = "config/config.yaml") -> Dict[str, bool
     # 1. AI Layer
     ai_cfg = config.get("ai") or config.get("ollama", {})
     provider_name = ai_cfg.get("provider", "ollama")
+    model_name = ai_cfg.get("model", "unknown")
+    concurrency = ai_cfg.get("max_concurrent_calls", 2)
     try:
+        import time
+        t0 = time.time()
         ai_provider = get_llm_provider(ai_cfg)
         ai_ok = ai_provider.test_connection()
+        latency_ms = (time.time() - t0) * 1000
         results["AI Provider"] = ai_ok
-        status = "✅ CONNECTED" if ai_ok else "⚠️ UNREACHABLE (Check if local server is running or API key is set)"
+        status = f"✅ CONNECTED (Latency: {latency_ms:.1f}ms, Workers: {concurrency}, Model: {model_name})" if ai_ok else "⚠️ UNREACHABLE (Check if local server is running or API key is set)"
         print(f"[{provider_name.upper()} AI]: {status}")
+        if provider_name == "ollama" and any(tag in str(model_name).lower() for tag in ["1b", "2b", "3b", "tiny"]):
+            print(f"   ⚠️ Model Warning: '{model_name}' has < 7B parameters. For higher extraction accuracy, 7B+ (e.g. llama3:8b) is advised.")
     except Exception as e:
         results["AI Provider"] = False
         print(f"[{provider_name.upper()} AI]: ❌ ERROR ({e})")

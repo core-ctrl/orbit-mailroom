@@ -91,3 +91,4 @@ def run_init_wizard(target_config: str = "config/config.yaml", interactive: bool
 
 if __name__ == "__main__":
     run_init_wizard()
+

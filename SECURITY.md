@@ -21,3 +21,4 @@ You will receive an acknowledgment within 48 hours, and we will coordinate a fix
 
 - **Safe By Default:** Automatic email dispatching is disabled out of the box (`safety.auto_send: false`).
 - **Data Privacy:** Local models (Ollama, LM Studio) run without network transmission. For cloud providers, optional PII masking (`safety.pii_redaction: true`) sanitizes sensitive user details before transmission.
+

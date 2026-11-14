@@ -20,3 +20,4 @@ The Acme Cloud API Gateway is the central entry point for all API calls into the
 - **401 Unauthorized:** Verify the API key is active and has not been revoked in the dashboard.
 - **403 Forbidden:** Confirm your account has the required scope (e.g., `analytics:read` or `users:write`).
 - **Connection Timeouts:** Ensure outbound HTTPS (port 443) traffic to `api.acmecloud.io` is permitted by your firewall.
+

@@ -30,3 +30,4 @@ def get_email_source(config: Dict[str, Any]) -> BaseEmailSource:
         json_path = config.get("json_path", "data/sample_emails.json")
         logger.info("Using JSON Email Source: path=%s", json_path)
         return EmailReader(json_path)
+

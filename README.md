@@ -83,11 +83,54 @@ Drop your help guides, FAQs, or manuals (`.md`, `.txt`, `.pdf`) into `data/docs/
 python scripts/seed_docs.py
 ```
 
-### 4. Run the Pipeline
+### 4. Run the Pipeline & Review Dashboard
 ```powershell
-python src/main.py
+# Run the pipeline with persistent background worker queue (2 workers by default)
+python src/main.py --workers 2
+
+# Or launch the interactive Web Review Queue Dashboard on http://localhost:8080
+python src/web/server.py
+
+# Ingest via incoming webhook:
+# POST http://localhost:8080/api/webhook/email
+
+# Export tickets at any time to Excel or CSV without stopping the pipeline:
+python src/main.py --export excel
+python src/main.py --export csv
 ```
-View generated drafts in your console, in your SQLite database (`data/emails.db`), or formatted in `data/tracking.xlsx`!
+View generated drafts in your console, in your SQLite database (`data/emails.db`), in the web dashboard, or exported to `data/tracking.xlsx`!
+
+---
+
+## ⚡ Concurrency & LLM Provider Tuning Guide
+
+Open Support Desk dynamically adapts to both modest local setups and high-throughput cloud endpoints. Concurrency is configured in `config/config.yaml` under `ai:` and `queue:`.
+
+| Provider / Tier | Hardware Required | Recommended Model | Recommended Workers (`queue.workers`) | Notes |
+|---|---|---|---|---|
+| **Local CPU (Light)** | 4-8 GB RAM, 4 CPU cores | `llama3.2:1b`, `qwen2.5:1.5b` | `1` | Low memory footprint; warnings logged if < 7B. |
+| **Local CPU / GPU (Medium)** | 16 GB RAM or 8 GB VRAM | `llama3:8b`, `mistral:7b` | `2` | Recommended baseline for high extraction precision. |
+| **Local Multi-GPU / vLLM** | 24+ GB VRAM | `llama3.1:70b` | `4` to `8` | Enterprise-grade local hosting. |
+| **Cloud API (OpenAI / Groq)** | Minimal local hardware | `gpt-4o-mini`, `llama-3.1-70b` | `5` to `10` | Fast response with exponential 429 rate-limit backoff. |
+
+### Concurrency & Worker Queue Options
+```yaml
+ai:
+  provider: "ollama"           # "ollama", "openai", "groq", "mock"
+  model: "llama3.2:1b"
+  max_concurrent_calls: 2      # Concurrency semaphore protecting LLM server
+  retry_attempts: 3
+  retry_delay: 2
+  retry_backoff: 2.0           # Exponential multiplier on HTTP 429 rate limits
+
+queue:
+  workers: 2                   # Background thread pool size
+  stale_timeout_s: 300         # Recovers orphaned tickets after worker restarts
+
+safety:
+  auto_send: false             # Safe by default: false saves drafts for review
+  max_daily_sends: 50          # Daily circuit breaker cap
+```
 
 ---
 

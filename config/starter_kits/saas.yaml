@@ -34,3 +34,4 @@ ai:
 email:
   source: "json"
   json_path: "data/sample_emails.json"
+

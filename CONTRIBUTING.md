@@ -68,3 +68,4 @@ class MyCustomLLMProvider(BaseLLMProvider):
 - Ensure all existing and new unit tests pass (`pytest`).
 - Maintain the **Safe by Default** principle: never allow automatic email sending without an explicit `auto_send: true` configuration opt-in.
 - Keep secret credentials strictly out of git (verify `.gitignore`).
+

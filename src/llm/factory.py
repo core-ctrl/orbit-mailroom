@@ -36,3 +36,4 @@ def get_llm_provider(config: Dict[str, Any]) -> BaseLLMProvider:
     else:
         logger.warning("Unknown AI provider '%s'. Falling back to Ollama.", provider_name)
         return OllamaClient(config)
+
