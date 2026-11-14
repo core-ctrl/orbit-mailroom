@@ -278,6 +278,19 @@ def run_pipeline(
         )
 
     pool = WorkerPool(job_queue=queue, worker_count=workers, process_fn=process_job)
+    
+    import signal
+    def _sig_handler(signum, frame):
+        logger.info("Received termination signal (%d). Shutting down worker pool gracefully...", signum)
+        pool.stop(timeout=5.0)
+        sys.exit(0)
+
+    try:
+        signal.signal(signal.SIGTERM, _sig_handler)
+        signal.signal(signal.SIGINT, _sig_handler)
+    except (ValueError, AttributeError):
+        pass
+
     pool.start()
     pool.run_until_empty(max_wait=300.0)
     pool.stop()

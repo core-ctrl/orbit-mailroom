@@ -180,6 +180,34 @@ class JobQueue:
                 logger.warning("Recovered %d stale/abandoned job(s) back to 'pending'.", recovered)
             return recovered
 
+    def requeue_in_flight_jobs(self, worker_ids: Optional[List[str]] = None) -> int:
+        """Immediately reset in-flight 'processing' jobs back to 'pending' on graceful shutdown."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            if worker_ids:
+                placeholders = ",".join("?" for _ in worker_ids)
+                cursor = conn.execute(
+                    f"""
+                    UPDATE job_queue
+                    SET status = 'pending', worker_id = NULL, locked_at = NULL, updated_at = ?
+                    WHERE status = 'processing' AND worker_id IN ({placeholders})
+                    """,
+                    [now] + worker_ids,
+                )
+            else:
+                cursor = conn.execute(
+                    """
+                    UPDATE job_queue
+                    SET status = 'pending', worker_id = NULL, locked_at = NULL, updated_at = ?
+                    WHERE status = 'processing'
+                    """,
+                    (now,),
+                )
+            requeued = cursor.rowcount
+            if requeued > 0:
+                logger.info("Safely requeued %d in-flight job(s) back to 'pending' on shutdown.", requeued)
+            return requeued
+
     def retry_all_failed(self) -> int:
         """Reset failed and dead_letter jobs back to 'pending'."""
         now = datetime.now(timezone.utc).isoformat()

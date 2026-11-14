@@ -202,6 +202,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 class DashboardHandler(BaseHTTPRequestHandler):
     db: DatabaseManager
     queue: JobQueue
+    config: Dict[str, Any] = {}
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -210,6 +211,38 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
             self.wfile.write(DASHBOARD_HTML.encode("utf-8"))
+        elif parsed.path == "/healthz":
+            # Health check endpoint for containers, orchestrators, and uptime probes
+            db_connected = False
+            try:
+                if hasattr(self, "db") and self.db:
+                    self.db.get_stats()
+                    db_connected = True
+            except Exception:
+                db_connected = False
+
+            q_stats = self.queue.get_queue_stats() if hasattr(self, "queue") and self.queue else {}
+            cfg = getattr(self, "config", {})
+            ai_cfg = cfg.get("ai", {})
+            email_cfg = cfg.get("email", {})
+
+            ai_configured = bool(ai_cfg.get("model") or ai_cfg.get("provider"))
+            email_configured = bool(email_cfg.get("username") or email_cfg.get("source") == "json")
+
+            health_info = {
+                "status": "ok" if db_connected else "degraded",
+                "version": cfg.get("app", {}).get("version", "1.1.0"),
+                "database": "connected" if db_connected else "unreachable",
+                "queue": q_stats,
+                "ai_configured": ai_configured,
+                "email_configured": email_configured,
+                "safe_mode": not cfg.get("safety", {}).get("auto_send", False),
+            }
+
+            self.send_response(200 if db_connected else 503)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(health_info).encode("utf-8"))
         elif parsed.path == "/api/queue":
             q_stats = self.queue.get_queue_stats() if hasattr(self, "queue") and self.queue else {}
             self.send_response(200)
@@ -353,7 +386,23 @@ def start_dashboard(port: int = 8080, config_path: str = "config/config.yaml") -
 
     DashboardHandler.db = db
     DashboardHandler.queue = queue
+    DashboardHandler.config = config
     server = ServerClass(("0.0.0.0", port), DashboardHandler)
+
+    import signal
+    def _sig_handler(signum, frame):
+        print(f"\nReceived termination signal ({signum}). Shutting down gracefully...")
+        if queue:
+            queue.requeue_in_flight_jobs()
+        server.server_close()
+        sys.exit(0)
+
+    try:
+        signal.signal(signal.SIGTERM, _sig_handler)
+        signal.signal(signal.SIGINT, _sig_handler)
+    except (ValueError, AttributeError):
+        pass
+
     print(f"\n🚀 Orbit Mailroom Dashboard running at: http://localhost:{port}")
     print("Press Ctrl+C to stop the dashboard server.\n")
     try:

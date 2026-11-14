@@ -354,3 +354,4 @@ class SettingsService:
             os.fsync(fh.fileno())
 
         os.replace(tmp_path, path)
+

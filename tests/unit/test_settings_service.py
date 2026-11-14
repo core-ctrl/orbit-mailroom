@@ -159,3 +159,4 @@ def test_gitignore_covers_env_files():
 
     assert ".env" in content
     assert "config/.env" in content
+

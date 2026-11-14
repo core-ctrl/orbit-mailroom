@@ -1,6 +1,14 @@
 # Changelog 📦
 
-All notable changes to **Open Support Desk** will be documented in this file.
+All notable changes to **Orbit Mailroom** will be documented in this file.
+
+## [1.2.0] - 2026-11-10
+
+### Added & Enhanced (Self-Hosting & Container Readiness)
+- **Production Multi-Stage Dockerfile:** Multi-arch build (`linux/amd64`, `linux/arm64`) using `python:3.11-slim`, non-root user `mailroom` (UID 10001), and runtime separation.
+- **Strict `.dockerignore`:** Excludes `.env`, local SQLite files, ChromaDB stores, logs, virtual environments, and caches from container context.
+- **Container Healthcheck (`/healthz`):** Web server endpoint reporting database connectivity, queue metrics, and configuration status without exposing sensitive credentials.
+- **Graceful Termination Handling:** Requeues in-flight `processing` jobs back to `pending` in `JobQueue` on `SIGTERM` / `SIGINT` to prevent ticket loss during container updates or restarts.
 
 ## [1.1.0] - 2026-11-10
 

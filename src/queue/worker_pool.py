@@ -52,12 +52,15 @@ class WorkerPool:
         logger.info("WorkerPool started with %d worker(s).", self.worker_count)
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Signal workers to stop and wait for completion."""
+        """Signal workers to stop, wait for completion, and safely requeue in-flight jobs."""
         logger.info("Stopping WorkerPool...")
         self._stop_event.set()
         for t in self._threads:
             t.join(timeout=timeout)
         self._threads.clear()
+        requeued = self.queue.requeue_in_flight_jobs()
+        if requeued > 0:
+            logger.info("WorkerPool: Safely requeued %d in-flight job(s) for next run.", requeued)
         logger.info("WorkerPool stopped.")
 
     def run_until_empty(self, max_wait: float = 60.0) -> int:

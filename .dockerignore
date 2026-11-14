@@ -1,0 +1,43 @@
+# Git and version control
+.git
+.gitignore
+.github
+
+# Environment variables and secrets (NEVER bake into image)
+.env
+.env.*
+config/.env
+config/.env.*
+
+# Python caches and bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local databases and runtime state
+data/*.db
+data/*.sqlite3
+data/*.xlsx
+data/~$*
+data/chroma_db/
+data/processing_state.json
+
+# Logs
+logs/
+*.log
+
+# Virtual environments
+venv/
+env/
+ENV/
+venv.bak/
+
+# Test directories and temporary files
+tests/
+*.tmp
+.DS_Store
+Thumbs.db
