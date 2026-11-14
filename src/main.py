@@ -219,7 +219,7 @@ def run_pipeline(
         log_file=config.get("logging", {}).get("file", "logs/app.log"),
     )
     logger.info("=" * 60)
-    logger.info("Open Support Desk — Decoupled Pipeline %s", "(DRY RUN)" if dry_run else "")
+    logger.info("Orbit Mailroom — Decoupled Pipeline %s", "(DRY RUN)" if dry_run else "")
     logger.info("=" * 60)
 
     db_path = config["output"]["database_path"]

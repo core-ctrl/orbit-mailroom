@@ -117,3 +117,4 @@ def test_webhook_endpoint_enqueues_email(tmp_path):
     # Verify queue has the job
     stats = queue.get_queue_stats()
     assert stats["pending"] == 1
+

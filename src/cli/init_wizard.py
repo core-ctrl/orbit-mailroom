@@ -12,7 +12,7 @@ import yaml
 def run_init_wizard(target_config: str = "config/config.yaml", interactive: bool = True) -> None:
     """Interactively generate a customized config/config.yaml for a new deployment."""
     print("\n" + "=" * 60)
-    print("🚀 Welcome to Open Support Desk Setup Wizard!")
+    print("🚀 Welcome to Orbit Mailroom Setup Wizard!")
     print("=" * 60)
     print("This wizard will configure your support inbox in under 2 minutes.\n")
 

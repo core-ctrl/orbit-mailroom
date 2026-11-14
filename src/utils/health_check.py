@@ -29,7 +29,7 @@ def run_health_checks(config_path: str = "config/config.yaml") -> Dict[str, bool
     config = ConfigLoader(config_path).config
     results: Dict[str, bool] = {}
 
-    print("\n🔍 Running Open Support Desk Diagnostics & Health Checks...\n" + "=" * 60)
+    print("\n🔍 Running Orbit Mailroom Diagnostics & Health Checks...\n" + "=" * 60)
 
     # 1. AI Layer
     ai_cfg = config.get("ai") or config.get("ollama", {})

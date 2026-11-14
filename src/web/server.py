@@ -26,7 +26,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Open Support Desk — Review Queue</title>
+  <title>Orbit Mailroom — Review Queue</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --border: #334155;
@@ -65,7 +65,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 </head>
 <body>
   <div class="header">
-    <h1>🛡️ Open Support Desk — Review & Approval Queue</h1>
+    <h1>🛰️ Orbit Mailroom — Review & Approval Queue</h1>
     <div>
       <a href="/api/export?format=excel" class="btn-approve" style="text-decoration: none; padding: 8px 12px; margin-right: 8px; font-size: 12px;">📥 Export Excel</a>
       <a href="/api/export?format=csv" class="btn-save" style="text-decoration: none; padding: 8px 12px; margin-right: 8px; font-size: 12px;">📥 Export CSV</a>
@@ -354,7 +354,7 @@ def start_dashboard(port: int = 8080, config_path: str = "config/config.yaml") -
     DashboardHandler.db = db
     DashboardHandler.queue = queue
     server = ServerClass(("0.0.0.0", port), DashboardHandler)
-    print(f"\n🚀 Open Support Desk Dashboard running at: http://localhost:{port}")
+    print(f"\n🚀 Orbit Mailroom Dashboard running at: http://localhost:{port}")
     print("Press Ctrl+C to stop the dashboard server.\n")
     try:
         server.serve_forever()

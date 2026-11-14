@@ -80,3 +80,4 @@ def test_worker_pool_processes_batch_concurrently(tmp_path):
     stats = queue.get_queue_stats()
     assert stats["done"] == 10
     assert stats["pending"] == 0
+

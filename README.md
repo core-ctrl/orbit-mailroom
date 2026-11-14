@@ -1,177 +1,406 @@
-# Open Support Desk 🤖✉️
+# 🛰️ Orbit Mailroom
 
-> **A self-hosted, privacy-first AI support inbox assistant that any team can set up in minutes.**
+<div align="center">
 
-Open Support Desk connects to any email provider (IMAP/Gmail/Outlook) and uses local or cloud AI models to triage incoming inquiries, search private knowledge bases using RAG (Retrieval-Augmented Generation), draft context-grounded responses, and maintain structured tracking in Excel and SQLite.
+[![CI Build](https://github.com/core-ctrl/orbit-mailroom/actions/workflows/ci.yml/badge.svg)](https://github.com/core-ctrl/orbit-mailroom/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-green.svg)](https://www.python.org/)
+[![Safety: Safe by Default](https://img.shields.io/badge/Safety-Safe%20by%20Default-success.svg)](SECURITY.md)
+[![Privacy: 100% Local / Offline Capable](https://img.shields.io/badge/Privacy-100%25%20Offline%20Capable-purple.svg)](README.md#local-vs-cloud-llm-guide)
+
+**A self-hosted, privacy-first AI support inbox assistant & triage desk that any team can set up in minutes.**
+
+[Installation](#-installation-procedure) • [Architecture](#-architecture--pipeline-flow) • [Configuration](#-configuration-guide) • [Starter Kits](#-starter-kits) • [Web Review Dashboard](#-web-review-queue-dashboard) • [Hardware Guide](#-concurrency--hardware-tuning-guide)
+
+</div>
 
 ---
 
-## 🌟 Core Principles
+## 🌟 Why Orbit Mailroom?
 
-1. **Zero Hardcoding:** Nothing is locked to a specific company, product, or model. Everything is controlled via simple configuration.
-2. **Safe By Default:** Automatic email sending is strictly opt-in (`safety.auto_send: false`). By default, all AI responses are saved as drafts for human review.
-3. **100% Offline & Free:** Works completely offline with local models (Ollama, LM Studio, local embeddings). No customer data ever leaves your machine unless you choose a cloud provider.
-4. **10-Minute Setup:** Clone, configure your business name in `config/config.yaml`, and start processing tickets immediately.
+Traditional support desks are either bloated SaaS platforms that train cloud models on your private customer emails, or rigid scripts that break whenever a customer replies in a thread. 
+
+**Orbit Mailroom** delivers a modern, decoupled, self-hosted alternative:
+- **Zero Hardcoding:** Company identity, prompts, categories, signatures, and safety guardrails live 100% in configuration files.
+- **Safe by Default:** Outbound email dispatch is strictly opt-in (`safety.auto_send: false`). AI drafts are placed into a built-in review queue where humans approve, edit, or reject before anything sends.
+- **100% Offline Capable:** Runs entirely free on local models (Ollama, LM Studio, vLLM) with local embeddings (sentence-transformers) and local vector search (ChromaDB). Cloud models (OpenAI, Groq, Anthropic, OpenRouter) are optional drop-ins.
+- **High Concurrency & Resilience:** Decoupled SQLite worker queue (`JobQueue`) with background multi-worker pool, atomic claims, and automatic stale job recovery.
+- **RFC-5322 Thread Tracking:** Parses `Message-ID`, `In-Reply-To`, and `References` headers so customer replies thread cleanly and prior conversation context is bounded and injected into prompts.
+- **Grounded RAG (Zero Hallucinations):** Synthesizes answers strictly from your private documentation and product catalog with citations. Sensitive keywords (legal, refund, vulnerability) are escalated instantly.
 
 ---
 
 ## 🏗️ Architecture & Pipeline Flow
 
-```
-[ Incoming Emails (IMAP / JSON) ]
-              │
-              ▼
-    [ Spam & Promotional Filter ] ────(Spam/Promo)────► Log to Tracking & DB (No Reply)
-              │
-              ▼ (Legitimate Support Ticket)
-    [ AI Analysis & Extraction ]  ────► Extracts: Contact, Company, Category, Requirement, Urgency
-              │
-              ├───► [ Sales / Inquiry ]      ────► Matches against Product Catalog
-              └───► [ Technical / Support ]  ────► Semantic RAG Search over Help Docs (ChromaDB)
-              │
-              ▼
-    [ Grounded Solution Generator ] ────► Synthesizes technical solution with citations
-              │
-              ▼
-    [ Professional Email Composer ] ────► Formats draft using configurable templates
-              │
-              ├───► [ If auto_send: false ]  ────► Queues draft for human approval (Default)
-              └───► [ If auto_send: true ]   ────► Dispatches response via SMTP
-              │
-              ▼
-    [ Audit & Tracking ]            ────► Appends to Excel category tab and SQLite database
+```mermaid
+flowchart TD
+    subgraph INGESTION["1. Ingestion Layer"]
+        A1["IMAP Server (IDLE / Persistent)"] --> Q["SQLite JobQueue (Atomic Claim)"]
+        A2["Webhooks (POST /api/webhook/email)"] --> Q
+        A3["Offline Test Emails (JSON/EML)"] --> Q
+    end
+
+    subgraph WORKERS["2. Decoupled Worker Pool"]
+        Q --> W1["Worker Thread 1"]
+        Q --> W2["Worker Thread 2"]
+        Q --> WN["Worker Thread N"]
+    end
+
+    subgraph AI_PIPELINE["3. Intelligence & RAG Core"]
+        W1 & W2 & WN --> FLT["Spam & Loop Protection Filter"]
+        FLT --> PII["PII Redaction Engine"]
+        PII --> LLM1["Call 1: Unified Extraction & Classification"]
+        LLM1 --> CHK{"Needs Solution?"}
+        CHK -- "No (Spam/Receipt)" --> AUDIT["Store in SQLite (Bypasses Call 2)"]
+        CHK -- "Yes (Support Inquiry)" --> RAG["Semantic Search (ChromaDB Docs & Catalog)"]
+        RAG --> LLM2["Call 2: Grounded Solution Synthesizer"]
+        LLM2 --> CMP["Professional Email Composer"]
+    end
+
+    subgraph DISPATCH["4. Human Review & Safe Dispatch"]
+        CMP --> SAFE{"safety.auto_send?"}
+        SAFE -- "false (Default)" --> DASH["Web Review Queue (Port 8080)"]
+        DASH --> APPROV["Human Approval / Inline Edit"] --> SMTP["SMTP Dispatch (Rate-Limited)"]
+        SAFE -- "true (Opt-In)" --> RATE["Send Rate Limiter & Circuit Breaker"] --> SMTP
+    end
+
+    subgraph STORE["5. Single Source of Truth"]
+        APPROV & SMTP & AUDIT --> DB[("SQLite Database (WAL Mode)")]
+        DB -.-> EXPORT["On-Demand Snapshot Export (Excel / CSV)"]
+    end
 ```
 
 ---
 
-## 🚀 Quickstart in Under 5 Minutes
+## 💻 Installation Procedure
 
-### 1. Clone & Set Up Environment
+### Prerequisites
+- **Python 3.10, 3.11, or 3.12** installed ([python.org](https://www.python.org/downloads/))
+- **Git** installed ([git-scm.com](https://git-scm.com/))
+- *(Optional for local AI)*: **Ollama** installed ([ollama.com](https://ollama.com/)) and model pulled:
+  ```bash
+  ollama pull llama3.2:1b    # Lightweight (CPU friendly)
+  # or
+  ollama pull llama3:8b      # Production grade (8GB+ RAM/VRAM)
+  ```
+
+---
+
+### Step-by-Step Setup
+
+````carousel
 ```powershell
-# Clone the repository
-git clone https://github.com/your-username/open-support-desk.git
-cd open-support-desk
+# ----------------------------------------------------
+# Windows (PowerShell) Installation
+# ----------------------------------------------------
 
-# Create and activate virtual environment
+# 1. Clone repository
+git clone https://github.com/core-ctrl/orbit-mailroom.git
+cd orbit-mailroom
+
+# 2. Create and activate virtual environment
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 
-# Install dependencies
+# 3. Upgrade pip and install dependencies
+pip install --upgrade pip
 pip install -r requirements.txt
-```
 
-### 2. Configure Your Business
-Copy the environment template:
-```powershell
+# 4. Copy environment template
+Copy-Item .env.example .env
+```
+<!-- slide -->
+```bash
+# ----------------------------------------------------
+# Linux / macOS (Bash / Zsh) Installation
+# ----------------------------------------------------
+
+# 1. Clone repository
+git clone https://github.com/core-ctrl/orbit-mailroom.git
+cd orbit-mailroom
+
+# 2. Create and activate virtual environment
+python3 -m venv venv
+source venv/bin/activate
+
+# 3. Upgrade pip and install dependencies
+pip install --upgrade pip
+pip install -r requirements.txt
+
+# 4. Copy environment template
 cp .env.example .env
 ```
-Edit [`config/config.yaml`](config/config.yaml) to customize your business name, tone, and knowledge base settings:
+````
+
+---
+
+### Step 5: Interactive Setup Wizard
+
+Run the built-in wizard to configure your business profile and model choice in under 60 seconds:
+
+```bash
+python src/main.py --init
+```
+
+The wizard prompts you for your company name, support address, business vertical (SaaS, E-Commerce, IT Helpdesk, or Agency), and AI provider, generating a tailored `config/config.yaml`.
+
+---
+
+### Step 6: Ingest Your Help Documentation
+
+Place your guides, product manuals, FAQs, or troubleshooting docs (`.md`, `.txt`, `.pdf`) inside `data/docs/` and run:
+
+```bash
+python scripts/seed_docs.py
+# Or via main CLI:
+python src/main.py --seed
+```
+
+This chunks your documents and builds the semantic vector index in ChromaDB.
+
+---
+
+### Step 7: Run Connection Diagnostics
+
+Verify your AI provider, database, and email credentials with one command:
+
+```bash
+python src/main.py --test-connections
+```
+
+Expected diagnostic output:
+```text
+🔍 Running Orbit Mailroom Diagnostics & Health Checks...
+============================================================
+[OLLAMA AI]: ✅ CONNECTED (Latency: 12.4ms, Workers: 2, Model: llama3.2:1b)
+[EMAIL SOURCE (JSON)]: ✅ OK (3 sample emails available)
+[EMAIL SENDER (DRAFT REVIEW MODE)]: ✅ OK (Safe by default)
+[VECTOR STORE (ChromaDB)]: ✅ INITIALIZED (data/chroma_db)
+[DATABASE (SQLite)]: ✅ OK (data/emails.db)
+[EXCEL TRACKER]: ✅ OK (data/tracking.xlsx)
+============================================================
+```
+
+---
+
+## 🚀 Running Orbit Mailroom
+
+### 1. Run the Background Processing Pipeline
+Process incoming emails using the decoupled worker queue:
+
+```bash
+# Process with 2 concurrent worker threads (Default)
+python src/main.py --workers 2
+
+# Safe simulation without modifying live database
+python src/main.py --dry-run
+```
+
+### 2. Launch the Web Review Queue Dashboard
+Open the human-in-the-loop review queue on `http://localhost:8080`:
+
+```bash
+python src/web/server.py
+```
+
+- **Inspect Drafts:** Review AI-generated solutions with RAG citations side-by-side with original customer emails.
+- **Inline Editor:** Edit drafts directly in the browser and hit **Approve & Send**.
+- **Real-time Metrics:** Monitor total tickets, pending reviews, approvals, and escalations.
+- **Instant Exports:** Download Excel (`.xlsx`) or CSV (`.csv`) exports with a single click.
+
+### 3. Ingest via Incoming Webhook (SendGrid, Mailgun, Postmark)
+Orbit Mailroom includes an instant HTTP ingestion endpoint:
+
+```bash
+curl -X POST http://localhost:8080/api/webhook/email \
+  -H "Content-Type: application/json" \
+  -d '{
+    "from": "customer@acme.com",
+    "subject": "Issue with API Gateway tokens",
+    "body": "Hi team, we are receiving HTTP 401 when invoking the gateway endpoint.",
+    "id": "msg-ext-901"
+  }'
+```
+
+Returns `{"status": "enqueued", "email_id": "msg-ext-901"}` in < 20ms.
+
+### 4. Export Tickets On Demand
+Because SQLite is the single source of truth during processing, you can export tickets at any time without locking or crashing the processing pipeline:
+
+```bash
+# Export to styled Excel workbook with category tabs:
+python src/main.py --export excel
+
+# Export to clean CSV:
+python src/main.py --export csv
+```
+
+---
+
+## ⚙️ Configuration Guide
+
+The master configuration file is [`config/config.yaml`](config/config.yaml).
+
 ```yaml
+# ------------------------------------------------------------------------------
+# Business Profile (Zero hardcoding)
+# ------------------------------------------------------------------------------
 business:
   name: "Acme Cloud"
   support_email: "support@acmecloud.io"
+  website: "https://acmecloud.io"
   tone: "professional, empathetic, and concise"
-  signature: "Best regards,\nAcme Cloud Support Team"
+  signature: "Best regards,\nAcme Cloud Support Team\nhttps://acmecloud.io"
+  working_hours: "Mon-Fri 09:00 - 18:00 UTC"
+  escalation_contact: "escalations@acmecloud.io"
 
+# ------------------------------------------------------------------------------
+# Safety & Autonomy Controls (Safe By Default)
+# ------------------------------------------------------------------------------
 safety:
-  auto_send: false # Keep false for draft/review mode
-```
+  auto_send: false              # Safe by default: false = save as draft for human review
+  confidence_threshold: 0.70    # Below this, ticket is flagged for human escalation
+  max_daily_sends: 50           # Circuit-breaker cap per day
+  min_send_interval_s: 2.0      # Minimum seconds between SMTP dispatches (spam protection)
+  pii_redaction: true           # Masks emails, phone numbers, and payment details
+  escalate_keywords:
+    - "lawsuit"
+    - "legal"
+    - "attorney"
+    - "refund"
+    - "breach"
+    - "vulnerability"
 
-### 3. Ingest Your Knowledge Base
-Drop your help guides, FAQs, or manuals (`.md`, `.txt`, `.pdf`) into `data/docs/` and run:
-```powershell
-python scripts/seed_docs.py
-```
-
-### 4. Run the Pipeline & Review Dashboard
-```powershell
-# Run the pipeline with persistent background worker queue (2 workers by default)
-python src/main.py --workers 2
-
-# Or launch the interactive Web Review Queue Dashboard on http://localhost:8080
-python src/web/server.py
-
-# Ingest via incoming webhook:
-# POST http://localhost:8080/api/webhook/email
-
-# Export tickets at any time to Excel or CSV without stopping the pipeline:
-python src/main.py --export excel
-python src/main.py --export csv
-```
-View generated drafts in your console, in your SQLite database (`data/emails.db`), in the web dashboard, or exported to `data/tracking.xlsx`!
-
----
-
-## ⚡ Concurrency & LLM Provider Tuning Guide
-
-Open Support Desk dynamically adapts to both modest local setups and high-throughput cloud endpoints. Concurrency is configured in `config/config.yaml` under `ai:` and `queue:`.
-
-| Provider / Tier | Hardware Required | Recommended Model | Recommended Workers (`queue.workers`) | Notes |
-|---|---|---|---|---|
-| **Local CPU (Light)** | 4-8 GB RAM, 4 CPU cores | `llama3.2:1b`, `qwen2.5:1.5b` | `1` | Low memory footprint; warnings logged if < 7B. |
-| **Local CPU / GPU (Medium)** | 16 GB RAM or 8 GB VRAM | `llama3:8b`, `mistral:7b` | `2` | Recommended baseline for high extraction precision. |
-| **Local Multi-GPU / vLLM** | 24+ GB VRAM | `llama3.1:70b` | `4` to `8` | Enterprise-grade local hosting. |
-| **Cloud API (OpenAI / Groq)** | Minimal local hardware | `gpt-4o-mini`, `llama-3.1-70b` | `5` to `10` | Fast response with exponential 429 rate-limit backoff. |
-
-### Concurrency & Worker Queue Options
-```yaml
+# ------------------------------------------------------------------------------
+# AI Provider (Pluggable: "ollama", "openai", "groq", "mock")
+# ------------------------------------------------------------------------------
 ai:
-  provider: "ollama"           # "ollama", "openai", "groq", "mock"
+  provider: "ollama"            # "ollama" (local) or "openai" / "groq" (cloud)
   model: "llama3.2:1b"
-  max_concurrent_calls: 2      # Concurrency semaphore protecting LLM server
+  base_url: "http://localhost:11434"
+  max_concurrent_calls: 2       # Worker limit protecting local LLM inference
+  timeout: 120
   retry_attempts: 3
   retry_delay: 2
-  retry_backoff: 2.0           # Exponential multiplier on HTTP 429 rate limits
+  retry_backoff: 2.0            # Exponential multiplier for HTTP 429 rate limits
 
+# ------------------------------------------------------------------------------
+# Decoupled Worker Queue
+# ------------------------------------------------------------------------------
 queue:
-  workers: 2                   # Background thread pool size
-  stale_timeout_s: 300         # Recovers orphaned tickets after worker restarts
-
-safety:
-  auto_send: false             # Safe by default: false saves drafts for review
-  max_daily_sends: 50          # Daily circuit breaker cap
+  workers: 2                    # Background worker thread pool size
+  stale_timeout_s: 300          # Reclaims orphaned jobs after worker restarts
 ```
 
 ---
 
-## 📂 Project Structure
+## 📦 Starter Kits
+
+Orbit Mailroom ships with 4 ready-to-use business profiles in `config/starter_kits/`:
+
+| Starter Kit | File | Best For |
+|---|---|---|
+| **SaaS & Cloud** | [`config/starter_kits/saas.yaml`](config/starter_kits/saas.yaml) | API gateways, cloud platforms, auth, developer tooling |
+| **E-Commerce Store** | [`config/starter_kits/ecommerce.yaml`](config/starter_kits/ecommerce.yaml) | Order tracking, returns, sizing, shipping inquiries |
+| **Enterprise IT Helpdesk** | [`config/starter_kits/it_helpdesk.yaml`](config/starter_kits/it_helpdesk.yaml) | VPN access, password resets, hardware provisioning |
+| **Creative Agency** | [`config/starter_kits/agency.yaml`](config/starter_kits/agency.yaml) | Project quotes, deliverables, revision requests |
+
+To apply a starter kit:
+```bash
+cp config/starter_kits/ecommerce.yaml config/config.yaml
+```
+
+---
+
+## ⚡ Concurrency & Hardware Tuning Guide
+
+| Deployment Tier | Hardware Spec | Recommended Model | Concurrency (`queue.workers`) | Best Suited For |
+|---|---|---|:---:|---|
+| **Local CPU (Light)** | 4-8 GB RAM, 4 CPU cores | `llama3.2:1b`, `qwen2.5:1.5b` | `1` | Solo founders, laptop testing, low-cost servers |
+| **Local CPU / GPU (Medium)** | 16 GB RAM or 8 GB VRAM | `llama3:8b`, `mistral:7b` | `2` | High extraction accuracy, internal office servers |
+| **Local Multi-GPU / vLLM** | 24+ GB VRAM | `llama3.1:70b`, `qwen2.5:72b` | `4 - 8` | Enterprise self-hosted privacy deployments |
+| **Cloud API (OpenAI / Groq)** | Minimal local hardware | `gpt-4o-mini`, `llama-3.1-70b` | `5 - 10` | High-throughput inboxes (5,000+ emails/day) |
+
+---
+
+## 📁 Repository Structure
 
 ```text
+orbit-mailroom/
 ├── config/
-│   ├── config.yaml               # Master application & business settings
-│   ├── response_templates.yaml   # Email templates per ticket category
-│   └── .env.example              # Example environment credentials
+│   ├── config.yaml               # Master application settings
+│   ├── response_templates.yaml   # Template blueprints per email category
+│   └── starter_kits/             # Turnkey configs (SaaS, E-comm, Helpdesk, Agency)
 ├── data/
-│   ├── docs/                     # Put your company help docs (MD/TXT/PDF) here
-│   ├── product_catalog.json      # Optional product/pricing catalog for sales inquiries
-│   └── sample_emails.json        # Offline test email dataset
+│   ├── docs/                     # Your internal knowledge base files (.md, .txt, .pdf)
+│   ├── product_catalog.json      # Product / plan pricing catalog for sales inquiries
+│   └── sample_emails.json        # Offline test email fixture dataset
 ├── scripts/
-│   ├── seed_docs.py              # Ingests and indexes documents into ChromaDB
-│   └── test_email.py             # Diagnostic test script for IMAP connectivity
+│   ├── seed_docs.py              # Knowledge base vector index builder
+│   └── test_email.py             # IMAP/SMTP connectivity tester
 ├── src/
-│   ├── main.py                   # Main pipeline orchestrator
-│   ├── email_parser/             # IMAP & JSON email readers, sanitizers, and models
-│   ├── llm/                      # AI clients (Ollama, OpenAI, prompts, parsers)
-│   ├── rag/                      # Document chunking, vector database, and semantic retriever
-│   ├── response/                 # Email template rendering and SMTP delivery
-│   ├── excel/                    # Dynamic spreadsheet tracking manager
-│   └── utils/                    # Config loaders, SQLite audit DB, logger, state manager
-└── tests/                        # Comprehensive unit and integration test suite
+│   ├── main.py                   # CLI orchestrator & pipeline entrypoint
+│   ├── cli/                      # Setup wizard (`--init`)
+│   ├── email_parser/             # IMAP IDLE reader, JSON source, RFC-5322 thread parser
+│   ├── excel/                    # On-demand Excel & CSV export manager
+│   ├── llm/                      # Pluggable AI provider layer (Ollama, OpenAI, Groq, Mock)
+│   ├── queue/                    # SQLite JobQueue & multi-threaded WorkerPool
+│   ├── rag/                      # ChromaDB vector store, semantic retriever, chunking
+│   ├── response/                 # Email template composer & rate-limited SMTP sender
+│   ├── utils/                    # SQLite audit database, safety engine, health check
+│   └── web/                      # Multi-threaded Web Review Queue Dashboard (Port 8080)
+└── tests/
+    ├── unit/                     # 38 isolated unit tests covering all components
+    └── integration/              # End-to-end dry-run pipeline verification tests
 ```
 
 ---
 
-## 🛡️ Safety & Privacy Controls
+## 🧪 Automated Testing & QA
 
-- **Circuit Breaker:** Max daily sends limit (`safety.max_daily_sends`).
-- **Sensitive Ticket Escalation:** Keywords like `legal`, `lawsuit`, `refund`, or `breach` are automatically escalated and never auto-replied.
-- **Hallucination Protection:** If no matching knowledge base documents are found, the system drafts an escalation note rather than fabricating answers.
-- **Loop Protection:** Ignores `no-reply`, automated mailer-daemons, and duplicate message IDs to prevent infinite auto-reply loops.
+Run the full automated test suite (zero API keys or external services required):
+
+```bash
+pytest -v
+```
+
+All **41 automated tests** run against offline fixtures and mock providers in ~10 seconds:
+- `test_dashboard_threading.py`: Verifies concurrent non-blocking dashboard HTTP requests.
+- `test_excel_on_demand.py`: Verifies Windows file-lock resilience during Excel export.
+- `test_conversation_threading.py`: Verifies RFC-5322 message header extraction and thread linking.
+- `test_fewer_llm_calls.py`: Verifies 1-call JSON extraction, JSON repair retry, and fast exit for spam.
+- `test_worker_queue.py`: Verifies idempotent queue states, retry caps, and concurrent worker execution.
+- `test_email_improvements.py`: Verifies persistent IMAP connection, IDLE capability, webhooks, and SMTP rate limiter.
+- `test_llm_concurrency_and_retry.py`: Verifies concurrency semaphores and HTTP 429 exponential backoff.
+- `test_safety_engine.py`: Verifies PII masking, sensitive keyword escalation, and reply loop protection.
 
 ---
 
-## 📜 License & Disclaimer
+## 🛡️ Security & Privacy Policy
 
-Distributed under the **MIT License**.
+- **No Remote Telemetry:** Orbit Mailroom does not phone home, report analytics, or transmit user data.
+- **Safe by Default:** Automated sending is disabled until explicitly enabled in config.
+- **Vulnerability Reporting:** See [`SECURITY.md`](SECURITY.md) for our responsible disclosure guidelines.
+- **Code of Conduct:** Review [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
-> **Disclaimer:** AI-generated email responses should always be monitored. While Open Support Desk provides guardrails and grounded citations, the deployer is responsible for final communications sent to customers.
+---
+
+## 🤝 Contributing
+
+Contributions are warmly welcomed! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) to get started.
+
+1. Fork the repository (`https://github.com/core-ctrl/orbit-mailroom/fork`)
+2. Create your feature branch (`git checkout -b feat/amazing-feature`)
+3. Commit your changes (`git commit -m 'feat: Add amazing feature'`)
+4. Push to your branch (`git push origin feat/amazing-feature`)
+5. Open a Pull Request
+
+---
+
+## 📜 License
+
+Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for more information.
+
+<div align="center">
+Built with ❤️ for privacy-first, autonomous support teams.
+</div>

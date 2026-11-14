@@ -117,3 +117,4 @@ def test_fallback_subject_sender_thread_matching(tmp_path):
 
     # Fallback matches parent thread
     assert reply_email.thread_id == orig_email.thread_id
+

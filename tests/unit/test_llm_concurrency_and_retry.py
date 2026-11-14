@@ -64,7 +64,7 @@ def test_health_checks_diagnostics_report(tmp_path):
     config_file = tmp_path / "diag_config.yaml"
     config_file.write_text("""
 app:
-  name: "Open Support Desk"
+  name: "Orbit Mailroom"
 business:
   name: "Acme"
 safety:
@@ -87,3 +87,4 @@ chroma:
     results = run_health_checks(str(config_file))
     assert results["AI Provider"] is True
     assert results["Email Sender"] is True
+

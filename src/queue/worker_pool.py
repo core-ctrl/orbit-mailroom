@@ -90,3 +90,4 @@ class WorkerPool:
             except Exception as exc:
                 logger.error("[%s] Job %d failed: %s", worker_id, job_id, exc, exc_info=True)
                 self.queue.mark_failed(job_id, str(exc))
+

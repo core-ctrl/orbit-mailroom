@@ -1,10 +1,10 @@
 # ==============================================================================
-# Open Support Desk - Configuration
+# Orbit Mailroom - Configuration
 # ==============================================================================
 
 app:
-  name: "Open Support Desk"
-  version: "1.0.0"
+  name: "Orbit Mailroom"
+  version: "1.1.0"
 
 # ------------------------------------------------------------------------------
 # Business Profile (No hardcoding in prompts or code)

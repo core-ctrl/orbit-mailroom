@@ -85,3 +85,4 @@ def test_export_locked_file_avoids_crash(tmp_path):
         out_path = manager.export_from_db(db, output_path=excel_path)
         assert out_path != excel_path
         assert "locked_" in out_path
+

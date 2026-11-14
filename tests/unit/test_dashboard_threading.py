@@ -42,3 +42,4 @@ def test_dashboard_concurrent_requests(tmp_path):
 
     # 5 concurrent requests should complete nearly instantaneously
     assert elapsed < 3.0
+

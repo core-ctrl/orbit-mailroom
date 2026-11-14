@@ -42,3 +42,4 @@ def test_ollama_client_auto_retries_and_falls_back_on_malformed_json():
     # Must not crash! Must trigger fallback flow
     assert res["email_type"] == "Other"
     assert client.fallback_count == 1
+
