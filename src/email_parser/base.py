@@ -1,5 +1,5 @@
-"""
-Base interface for Email Sources in Open Support Desk.
+﻿"""
+Base interface for Email Sources in Orbit Mailroom.
 """
 
 from __future__ import annotations

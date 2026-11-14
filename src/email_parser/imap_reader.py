@@ -1,5 +1,5 @@
-"""
-IMAP Email reader for Open Support Desk.
+﻿"""
+IMAP Email reader for Orbit Mailroom.
 
 Connects to an IMAP server (e.g. Gmail, Outlook, Exchange), fetches UNREAD emails,
 and parses them into normalized dictionaries. Supports persistent connections,

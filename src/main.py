@@ -1,5 +1,5 @@
 """
-Open Support Desk - Main Pipeline Entry Point (Decoupled Worker Queue Architecture)
+Orbit Mailroom - Main Pipeline Entry Point (Decoupled Worker Queue Architecture)
 
 Usage:
     python src/main.py [--config config/config.yaml] [--workers N] [--enqueue-only]
@@ -42,6 +42,7 @@ from src.response.email_composer import EmailComposer
 from src.response.factory import get_email_sender
 from src.queue.job_queue import JobQueue
 from src.queue.worker_pool import WorkerPool
+from src.utils.shutdown import shutdown_coordinator
 
 logger = get_logger(__name__)
 
@@ -57,6 +58,7 @@ def process_single_email(
     safety: SafetyEngine,
     state: StateManager,
     dry_run: bool = False,
+    job_queue: Optional[JobQueue] = None,
 ) -> bool:
     """Process a single email job through classification, RAG retrieval, and response drafting."""
     email_processor = EmailProcessor()
@@ -172,20 +174,7 @@ def process_single_email(
 
     recipient = getattr(email, "sender", "")
     if not dry_run:
-        if auto_send and not is_escalated:
-            logger.info("Auto-send enabled: Dispatched to %s", recipient)
-            sender.send_email(
-                recipient,
-                subject,
-                response_draft,
-                in_reply_to=getattr(email, "message_id", ""),
-                references=getattr(email, "references_header", "") or getattr(email, "message_id", ""),
-            )
-            ticket_status = "SENT"
-        else:
-            logger.info("Draft Mode (Safe by default): Ticket saved with status: %s", ticket_status)
-
-        # Step 12: Persist to SQLite
+        # Step 12: Persist ticket draft to SQLite first (prevents loss if interrupted)
         db.save(
             email_id=email_id,
             email=email,
@@ -194,12 +183,40 @@ def process_single_email(
             response_draft=response_draft,
             status=ticket_status,
             citations=citations,
-            is_sent=(ticket_status == "SENT"),
+            is_sent=False,
             thread_id=thread_id,
             message_id=getattr(email, "message_id", ""),
             in_reply_to=getattr(email, "in_reply_to", ""),
             references_header=getattr(email, "references_header", ""),
         )
+
+        already_sent = db.is_reply_sent(email_id) or (job_queue.is_reply_sent(email_id) if job_queue else False)
+
+        if auto_send and not is_escalated:
+            if already_sent:
+                logger.warning("Duplicate send prevented: reply already recorded as sent for %s", email_id)
+                ticket_status = "SENT"
+                db.mark_reply_sent(email_id)
+            else:
+                logger.info("Auto-send enabled: Dispatched to %s", recipient)
+                sent_ok = sender.send_email(
+                    recipient,
+                    subject,
+                    response_draft,
+                    in_reply_to=getattr(email, "message_id", ""),
+                    references=getattr(email, "references_header", "") or getattr(email, "message_id", ""),
+                )
+                if sent_ok is not False:
+                    ticket_status = "SENT"
+                    # Atomically mark reply sent immediately to prevent duplicate sends on restart
+                    if job_queue:
+                        job_queue.mark_reply_sent(email_id)
+                    db.mark_reply_sent(email_id)
+                else:
+                    logger.warning("Dispatch failed for %s, ticket retained in review queue.", email_id)
+        else:
+            logger.info("Draft Mode (Safe by default): Ticket saved with status: %s", ticket_status)
+
         state.mark_processed(email_id)
 
     logger.info("✓ Processed email %s [Status: %s]", email_id, ticket_status)
@@ -275,21 +292,20 @@ def run_pipeline(
             safety=safety,
             state=state,
             dry_run=dry_run,
+            job_queue=queue,
         )
 
-    pool = WorkerPool(job_queue=queue, worker_count=workers, process_fn=process_job)
-    
-    import signal
-    def _sig_handler(signum, frame):
-        logger.info("Received termination signal (%d). Shutting down worker pool gracefully...", signum)
-        pool.stop(timeout=5.0)
-        sys.exit(0)
+    grace_period = float(config.get("queue", {}).get("shutdown_grace_period_s", 25.0))
+    pool = WorkerPool(
+        job_queue=queue,
+        worker_count=workers,
+        process_fn=process_job,
+        shutdown_grace_period_s=grace_period,
+    )
 
-    try:
-        signal.signal(signal.SIGTERM, _sig_handler)
-        signal.signal(signal.SIGINT, _sig_handler)
-    except (ValueError, AttributeError):
-        pass
+    # Register worker pool with centralized shutdown coordinator
+    shutdown_coordinator.register(lambda: pool.stop(), name="WorkerPool")
+    shutdown_coordinator.install_signal_handlers()
 
     pool.start()
     pool.run_until_empty(max_wait=300.0)
@@ -310,7 +326,7 @@ def print_stats(config_path: str = "config/config.yaml") -> None:
     q_stats = queue.get_queue_stats()
 
     print("\n" + "=" * 50)
-    print("📊 Open Support Desk — Performance Analytics")
+    print("📊 Orbit Mailroom — Performance Analytics")
     print("=" * 50)
     print(f"Total Processed Tickets:   {stats.get('total_tickets', 0)}")
     print(f"Needs Review (In Queue):   {stats.get('needs_review', 0)}")
@@ -331,7 +347,7 @@ def print_stats(config_path: str = "config/config.yaml") -> None:
 
 def main() -> None:
     """CLI entry point for pipeline."""
-    parser = argparse.ArgumentParser(description="Open Support Desk - AI-Powered Support Assistant")
+    parser = argparse.ArgumentParser(description="Orbit Mailroom - AI-Powered Email Automation Framework")
     parser.add_argument("--config", default="config/config.yaml", help="Path to configuration file")
     parser.add_argument("--workers", type=int, default=None, help="Number of concurrent worker threads")
     parser.add_argument("--enqueue-only", action="store_true", help="Enqueue fetched emails without running worker processing")

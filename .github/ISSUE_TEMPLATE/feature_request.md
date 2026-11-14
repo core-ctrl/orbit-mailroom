@@ -1,6 +1,6 @@
----
+﻿---
 name: Feature request
-about: Suggest an idea or new provider for Open Support Desk
+about: Suggest an idea or new provider for Orbit Mailroom
 title: '[FEATURE] '
 labels: enhancement
 assignees: ''

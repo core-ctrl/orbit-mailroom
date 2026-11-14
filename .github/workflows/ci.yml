@@ -1,4 +1,4 @@
-name: Open Support Desk CI
+name: Orbit Mailroom CI
 
 on:
   push:

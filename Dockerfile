@@ -56,8 +56,8 @@ COPY --chown=mailroom:mailroom src/ ./src/
 COPY --chown=mailroom:mailroom config/ ./config/
 COPY --chown=mailroom:mailroom scripts/ ./scripts/
 
-# Create runtime directories for mounted volumes
-RUN mkdir -p data/chroma_db logs && \
+# Pre-create all volume mount targets with unprivileged ownership (UID 10001)
+RUN mkdir -p /app/data /app/data/chroma_db /app/logs /app/config && \
     chown -R mailroom:mailroom /app
 
 # Switch to unprivileged user
@@ -68,7 +68,7 @@ EXPOSE 8080
 
 # Production container health check via /healthz
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz').read()" || exit 1
+  CMD python -c "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/healthz', timeout=4).getcode() == 200 else 1)" || exit 1
 
 # Default command: runs the web review dashboard & webhook server
 CMD ["python", "src/web/server.py"]

@@ -1,5 +1,5 @@
-"""
-LLM Provider Factory for Open Support Desk.
+﻿"""
+LLM Provider Factory for Orbit Mailroom.
 """
 
 from __future__ import annotations

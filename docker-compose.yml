@@ -1,31 +1,169 @@
-version: '3.8'
+# ==============================================================================
+# Orbit Mailroom - Production Multi-Container Compose Configuration
+# ==============================================================================
+# Usage:
+#   1. Cloud AI (OpenAI / Anthropic / Groq / OpenRouter / Host Ollama):
+#      docker compose up -d
+#
+#   2. Fully Local Self-Hosted Stack with bundled Ollama container:
+#      docker compose --profile local up -d
+#
+#   3. High-throughput with dedicated background worker container:
+#      docker compose --profile worker up -d
+#
+#   4. Production HTTPS deployment with Caddy reverse proxy:
+#      docker compose --profile proxy up -d
+# ==============================================================================
+# Usage:
 
 services:
-  open-support-desk:
+  # ----------------------------------------------------------------------------
+  # Core Service: Orbit Mailroom Web Review Dashboard & Ingestion Server
+  # ----------------------------------------------------------------------------
+  mailroom:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: open-support-desk
+    image: orbit-mailroom:latest
+    container_name: orbit-mailroom
     restart: unless-stopped
+
+    # Graceful shutdown: Allow up to 45s for in-flight LLM calls and email sends
+    # to complete before SIGKILL, preventing duplicate-reply or corrupted state
+    stop_grace_period: 45s
+
+    # Safe by default: Bind strictly to loopback (127.0.0.1) so the dashboard
+    # is never unintentionally exposed to the public Internet without a proxy
     ports:
-      - "8080:8080"
-    
-    # Securely inject email credentials (optional)
-    env_file:
-      - .env
-    
+      - "127.0.0.1:8080:8080"
+
     environment:
-      # Bridge connection to host's Ollama engine or cloud AI API
-      - OLLAMA_BASE_URL=http://host.docker.internal:11434
       - PYTHONUNBUFFERED=1
-    
+      - PYTHONDONTWRITEBYTECODE=1
+      # Connect to bundled local Ollama or fallback to host bridge
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+
+    # Secret isolation: Inject secrets from .env if present (never baked in image)
+    env_file:
+      - path: config/.env
+        required: false
+      - path: .env
+        required: false
+
     volumes:
-      # Persist the SQLite Database, Excel Tracking Sheet, and Chroma Vector DB
-      - ./data:/app/data
-      # Allow live-editing of response templates and config without rebuilding Docker
-      - ./config:/app/config
-      # Map logs
-      - ./logs:/app/logs
-    
+      # Persistent named volumes for non-root data integrity
+      - mailroom_data:/app/data
+      - mailroom_config:/app/config
+      - mailroom_logs:/app/logs
+
+    # Bridge connection to host machine services (Ollama, local SMTP, etc.)
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/healthz', timeout=4).getcode() == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+    # Resource constraints (uncomment and adjust as needed for your VPS/server)
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: '2.0'
+    #       memory: 2048M
+    #     reservations:
+    #       memory: 512M
+
+  # ----------------------------------------------------------------------------
+  # Optional Profile: Local Ollama Model Runner (100% Offline AI)
+  # Activated with: docker compose --profile local up -d
+  # ----------------------------------------------------------------------------
+  ollama:
+    profiles:
+      - local
+    image: ollama/ollama:latest
+    container_name: orbit-mailroom-ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # GPU acceleration (uncomment if NVIDIA GPU is present on host)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # ----------------------------------------------------------------------------
+  # Optional Profile: Dedicated Headless Worker (Decoupled Queue Architecture)
+  # Activated with: docker compose --profile worker up -d
+  # ----------------------------------------------------------------------------
+  mailroom-worker:
+    profiles:
+      - worker
+    image: orbit-mailroom:latest
+    container_name: orbit-mailroom-worker
+    restart: unless-stopped
+    stop_grace_period: 45s
+    command: ["python", "src/main.py", "--workers", "2"]
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    env_file:
+      - path: config/.env
+        required: false
+      - path: .env
+        required: false
+    volumes:
+      - mailroom_data:/app/data
+      - mailroom_config:/app/config
+      - mailroom_logs:/app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # ----------------------------------------------------------------------------
+  # Optional Profile: Production Caddy HTTPS Reverse Proxy
+  # Activated with: docker compose --profile proxy up -d
+  # ----------------------------------------------------------------------------
+  caddy:
+    profiles:
+      - proxy
+    image: caddy:2-alpine
+    container_name: orbit-mailroom-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - mailroom
+
+# ------------------------------------------------------------------------------
+# Persistent Named Volumes (Safe on all OS, preserves data across rebuilds)
+# ------------------------------------------------------------------------------
+volumes:
+  mailroom_data:
+    name: orbit_mailroom_data
+  mailroom_config:
+    name: orbit_mailroom_config
+  mailroom_logs:
+    name: orbit_mailroom_logs
+  ollama_data:
+    name: orbit_mailroom_ollama
+  caddy_data:
+    name: orbit_mailroom_caddy_data
+  caddy_config:
+    name: orbit_mailroom_caddy_config

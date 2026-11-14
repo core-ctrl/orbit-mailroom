@@ -1,5 +1,5 @@
-"""
-Excel & CSV On-Demand Export & Migration Manager for Open Support Desk.
+﻿"""
+Excel & CSV On-Demand Export & Migration Manager for Orbit Mailroom.
 
 Handles exporting SQLite tickets to styled Excel sheets on-demand without locking
 the active processing pipeline. Also provides one-time migration of existing

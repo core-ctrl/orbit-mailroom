@@ -70,6 +70,7 @@ ai:
 queue:
   workers: 2                    # Concurrent worker threads for processing emails
   stale_timeout_s: 300          # Auto-recover jobs abandoned by crashed workers
+  shutdown_grace_period_s: 30   # Wait period for in-flight jobs to finish on SIGTERM before requeue
 
 # Legacy alias for backward compatibility
 ollama:

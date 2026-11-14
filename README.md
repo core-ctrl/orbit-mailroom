@@ -6,27 +6,57 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-green.svg)](https://www.python.org/)
 [![Safety: Safe by Default](https://img.shields.io/badge/Safety-Safe%20by%20Default-success.svg)](SECURITY.md)
-[![Privacy: 100% Local / Offline Capable](https://img.shields.io/badge/Privacy-100%25%20Offline%20Capable-purple.svg)](README.md#local-vs-cloud-llm-guide)
+[![Privacy: Offline Capable](https://img.shields.io/badge/Privacy-Offline%20Capable-purple.svg)](README.md#-supported-model-providers)
 
-**A self-hosted, privacy-first AI support inbox assistant & triage desk that any team can set up in minutes.**
+**Self-hosted AI email assistant. It reads your support inbox, drafts replies from your own docs, and lets your team approve them before sending. Works with local or cloud AI models.**
 
-[Installation](#-installation-procedure) • [Architecture](#-architecture--pipeline-flow) • [Configuration](#-configuration-guide) • [Starter Kits](#-starter-kits) • [Web Review Dashboard](#-web-review-queue-dashboard) • [Hardware Guide](#-concurrency--hardware-tuning-guide)
+> **Status:** `v1.2` (Early release). Safe by default — all outbound replies require human approval until you explicitly enable auto-send.
+
+[Installation](#-installation-procedure) • [Architecture](#-architecture--pipeline-flow) • [Limitations](#️-honest-limitations) • [Providers](#-supported-model-providers) • [Configuration](#-configuration-guide) • [Docker Compose](#-docker-compose-deployment)
 
 </div>
 
 ---
 
+> [!NOTE]
+> **What Mailroom is NOT:**
+> Mailroom is a headless email automation engine and framework, **not a full helpdesk SaaS**. It does not include team logins, SLA timers, ticket assignments, or customer CRM integrations. Organizations that need those can build on top of our API and SQLite database.
+
+---
+
 ## 🌟 Why Orbit Mailroom?
 
-Traditional support desks are either bloated SaaS platforms that train cloud models on your private customer emails, or rigid scripts that break whenever a customer replies in a thread. 
+Traditional support desks are either bloated SaaS platforms that train cloud models on your customer emails, or rigid scripts that break whenever a customer replies in a thread. 
 
 **Orbit Mailroom** delivers a modern, decoupled, self-hosted alternative:
 - **Zero Hardcoding:** Company identity, prompts, categories, signatures, and safety guardrails live 100% in configuration files.
 - **Safe by Default:** Outbound email dispatch is strictly opt-in (`safety.auto_send: false`). AI drafts are placed into a built-in review queue where humans approve, edit, or reject before anything sends.
-- **100% Offline Capable:** Runs entirely free on local models (Ollama, LM Studio, vLLM) with local embeddings (sentence-transformers) and local vector search (ChromaDB). Cloud models (OpenAI, Groq, Anthropic, OpenRouter) are optional drop-ins.
+- **Fully Offline Capable:** Can run completely offline when configured with a local model (Ollama) and local embeddings (sentence-transformers). Cloud models (OpenAI, Groq, Anthropic, OpenRouter) are optional drop-ins.
 - **High Concurrency & Resilience:** Decoupled SQLite worker queue (`JobQueue`) with background multi-worker pool, atomic claims, and automatic stale job recovery.
-- **RFC-5322 Thread Tracking:** Parses `Message-ID`, `In-Reply-To`, and `References` headers so customer replies thread cleanly and prior conversation context is bounded and injected into prompts.
-- **Grounded RAG (Zero Hallucinations):** Synthesizes answers strictly from your private documentation and product catalog with citations. Sensitive keywords (legal, refund, vulnerability) are escalated instantly.
+- **Conversation Threading & Duplicate Protection:** Follows email threads (`Message-ID`, `In-Reply-To`, `References`) and protects against duplicate replies, even across restarts.
+- **RAG Grounding:** Reduces hallucinations by grounding answers in your docs and product catalog with citations, and flags when no source is found. Sensitive topics (legal, refund, vulnerability) trigger keyword-based escalation for human review.
+
+---
+
+## ⚠️ Honest Limitations
+
+- **AI drafts can be inaccurate:** An LLM can misinterpret customer nuance or suggest incorrect advice. Always keep `safety.auto_send: false` until you have thoroughly reviewed performance on your real inquiries.
+- **Small local models are less accurate:** Compact 1B–3B local models run fast on CPU, but follow complex JSON schemas and edge cases less reliably than 8B+ or frontier cloud models.
+- **Safety escalation is keyword-based:** Keyword matching is a practical safety net, but it will not detect subtle sarcasm, sophisticated tone shifts, or unlisted issues.
+- **RAG minimizes but cannot guarantee zero hallucinations:** If your documentation lacks the answer to a user's question, models can still extrapolate unless your fallback prompts instruct them to decline.
+
+---
+
+## 🤖 Supported Model Providers
+
+| Provider | Status | Notes |
+|---|:---:|---|
+| **Ollama** | **Tested** | Recommended for offline / private self-hosting (`llama3.2:1b`, `llama3:8b`, etc.) |
+| **OpenAI** | **Tested** | Tested with `gpt-4o-mini`, `gpt-4o`, `gpt-3.5-turbo` |
+| **Mock Provider** | **Tested** | Built-in offline mock for automated CI tests without API keys or models |
+| **Anthropic** | Should work | Compatible via LiteLLM or OpenAI-compatible proxy |
+| **Groq** | Should work | High-speed inference via OpenAI-compatible endpoint |
+| **OpenRouter** | Should work | Compatible via OpenAI base URL configuration |
 
 ---
 
@@ -237,6 +267,33 @@ python src/main.py --export csv
 
 ---
 
+## 🐳 Docker Compose Deployment
+
+Orbit Mailroom includes a production multi-stage Docker container (`python:3.11-slim`, non-root user `UID 10001`) and pre-configured Docker Compose profiles with persistent named volumes:
+
+```bash
+# 1. Standard mode (connects to Cloud AI or host Ollama):
+docker compose up -d
+
+# 2. Bundled local AI (runs Mailroom + bundled Ollama container):
+docker compose --profile local up -d
+
+# 3. Dedicated background worker (decoupled ingestion and processing):
+docker compose --profile worker up -d
+
+# 4. Production HTTPS reverse proxy with automatic SSL (via Caddy):
+docker compose --profile proxy up -d
+```
+
+### Healthcheck Endpoint
+Containers and uptime probes can monitor the health of the application without leaking secrets:
+- `GET http://localhost:8080/healthz`
+  - Returns `{"status": "ok"}` (HTTP 200) when healthy.
+  - Returns `{"status": "unavailable"}` (HTTP 503) if the database is down.
+  - Localhost callers receive extended diagnostic metadata (queue counts, safe mode status, AI connection). Never requires basic auth.
+
+---
+
 ## ⚙️ Configuration Guide
 
 The master configuration file is [`config/config.yaml`](config/config.yaml).
@@ -364,7 +421,9 @@ Run the full automated test suite (zero API keys or external services required):
 pytest -v
 ```
 
-All **41 automated tests** run against offline fixtures and mock providers in ~10 seconds:
+All **54 automated tests** run against offline fixtures and mock providers in ~10 seconds:
+- `test_container_and_healthz.py`: Verifies `/healthz` HTTP status (200/503), secret masking, minimal public responses, graceful shutdown, and duplicate-reply prevention on crash recovery.
+- `test_settings_service.py`: Verifies atomic configuration writing, secret separation to `.env`, and secret masking.
 - `test_dashboard_threading.py`: Verifies concurrent non-blocking dashboard HTTP requests.
 - `test_excel_on_demand.py`: Verifies Windows file-lock resilience during Excel export.
 - `test_conversation_threading.py`: Verifies RFC-5322 message header extraction and thread linking.

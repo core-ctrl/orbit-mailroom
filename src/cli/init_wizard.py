@@ -1,5 +1,5 @@
-"""
-Interactive Setup Wizard for Open Support Desk.
+﻿"""
+Interactive Setup Wizard for Orbit Mailroom.
 """
 
 from __future__ import annotations

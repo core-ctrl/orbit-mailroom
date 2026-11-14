@@ -1,5 +1,5 @@
-"""
-Email response composer for the Open Support Desk.
+﻿"""
+Email response composer for the Orbit Mailroom.
 
 Generates a professional draft response email from extracted requirements
 and the generated solution using YAML templates from config/response_templates.yaml

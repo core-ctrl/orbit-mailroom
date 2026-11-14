@@ -1,5 +1,5 @@
-"""
-Lightweight SQLite-backed Job Queue for Open Support Desk.
+﻿"""
+Lightweight SQLite-backed Job Queue for Orbit Mailroom.
 
 Provides persistent, idempotent queuing with states:
 'pending', 'processing', 'done', 'failed', 'dead_letter'.
@@ -47,12 +47,22 @@ class JobQueue:
                     max_retries     INTEGER DEFAULT 3,
                     error_message   TEXT,
                     locked_at       TEXT,
+                    reply_sent      INTEGER DEFAULT 0,
+                    sent_at         TEXT,
                     created_at      TEXT NOT NULL,
                     updated_at      TEXT NOT NULL
                 )
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_job_status ON job_queue(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_job_email_id ON job_queue(email_id)")
+
+            # Safe schema migration for existing databases
+            cursor = conn.execute("PRAGMA table_info(job_queue)")
+            columns = {col[1] for col in cursor.fetchall()}
+            if "reply_sent" not in columns:
+                conn.execute("ALTER TABLE job_queue ADD COLUMN reply_sent INTEGER DEFAULT 0")
+            if "sent_at" not in columns:
+                conn.execute("ALTER TABLE job_queue ADD COLUMN sent_at TEXT")
 
     def enqueue(self, raw_email: Dict[str, Any]) -> bool:
         """Enqueue an incoming email. Idempotent: duplicates are ignored."""
@@ -234,3 +244,30 @@ class JobQueue:
                 "failed": stats.get("failed", 0),
                 "dead_letter": stats.get("dead_letter", 0),
             }
+
+    def is_reply_sent(self, email_id: str) -> bool:
+        """Check if an email response was dispatched for a given email_id."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "SELECT reply_sent FROM job_queue WHERE email_id = ?",
+                (email_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                return False
+            return bool(row["reply_sent"] == 1 or row["reply_sent"])
+
+    def mark_reply_sent(self, email_id: str) -> bool:
+        """Atomically record in job_queue that the response email was sent."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE job_queue
+                SET reply_sent = 1, sent_at = ?, updated_at = ?
+                WHERE email_id = ?
+                """,
+                (now, now, email_id),
+            )
+            conn.commit()
+            return cursor.rowcount > 0

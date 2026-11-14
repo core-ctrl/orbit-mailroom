@@ -1,5 +1,5 @@
-"""
-Email sender module for Open Support Desk.
+﻿"""
+Email sender module for Orbit Mailroom.
 
 Connects to an SMTP server (e.g. Gmail, Outlook, SendGrid) to send automated response emails.
 Enforces send rate limiting (configurable minimum spacing and daily send cap) to prevent

@@ -1,5 +1,5 @@
-"""
-Health check and connection diagnostic utility for Open Support Desk.
+﻿"""
+Health check and connection diagnostic utility for Orbit Mailroom.
 """
 
 from __future__ import annotations

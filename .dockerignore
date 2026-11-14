@@ -4,6 +4,8 @@
 .github
 
 # Environment variables and secrets (NEVER bake into image)
+**/.env
+**/.env.*
 .env
 .env.*
 config/.env
@@ -25,6 +27,8 @@ data/*.xlsx
 data/~$*
 data/chroma_db/
 data/processing_state.json
+**/*.db
+**/*.sqlite3
 
 # Logs
 logs/
@@ -41,3 +45,4 @@ tests/
 *.tmp
 .DS_Store
 Thumbs.db
+

@@ -1,5 +1,5 @@
 """
-Worker Pool for Open Support Desk.
+Worker Pool for Orbit Mailroom.
 
 Runs configurable background worker threads to process queued support emails
 concurrently without blocking inbox ingestion.
@@ -25,11 +25,13 @@ class WorkerPool:
         worker_count: int = 2,
         process_fn: Optional[Callable[[Dict[str, Any]], None]] = None,
         poll_interval: float = 0.5,
+        shutdown_grace_period_s: float = 25.0,
     ) -> None:
         self.queue = job_queue
         self.worker_count = max(1, worker_count)
         self.process_fn = process_fn
         self.poll_interval = poll_interval
+        self.shutdown_grace_period_s = max(0.0, float(shutdown_grace_period_s))
         self._stop_event = threading.Event()
         self._threads: List[threading.Thread] = []
 
@@ -51,16 +53,22 @@ class WorkerPool:
 
         logger.info("WorkerPool started with %d worker(s).", self.worker_count)
 
-    def stop(self, timeout: float = 5.0) -> None:
-        """Signal workers to stop, wait for completion, and safely requeue in-flight jobs."""
+    def stop(self, timeout: Optional[float] = None) -> None:
+        """Signal workers to stop, wait up to grace period for in-flight jobs to complete,
+        and requeue ONLY unfinished in-flight jobs."""
         logger.info("Stopping WorkerPool...")
         self._stop_event.set()
+        effective_timeout = self.shutdown_grace_period_s if timeout is None else max(0.0, float(timeout))
+        deadline = time.monotonic() + effective_timeout
+
         for t in self._threads:
-            t.join(timeout=timeout)
+            remaining = max(0.0, deadline - time.monotonic())
+            t.join(timeout=remaining)
+
         self._threads.clear()
         requeued = self.queue.requeue_in_flight_jobs()
         if requeued > 0:
-            logger.info("WorkerPool: Safely requeued %d in-flight job(s) for next run.", requeued)
+            logger.info("WorkerPool: Safely requeued %d unfinished in-flight job(s) for next run.", requeued)
         logger.info("WorkerPool stopped.")
 
     def run_until_empty(self, max_wait: float = 60.0) -> int:

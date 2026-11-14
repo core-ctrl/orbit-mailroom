@@ -1,5 +1,5 @@
-"""
-Email reader for JSON sources in Open Support Desk.
+﻿"""
+Email reader for JSON sources in Orbit Mailroom.
 """
 
 from __future__ import annotations

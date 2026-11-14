@@ -1,5 +1,5 @@
-"""
-Safety, Privacy, and Guardrail Engine for Open Support Desk.
+﻿"""
+Safety, Privacy, and Guardrail Engine for Orbit Mailroom.
 """
 
 from __future__ import annotations

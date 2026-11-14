@@ -1,6 +1,6 @@
-# Open Support Desk - Starter Kit: Internal IT Helpdesk
+﻿# Orbit Mailroom - Starter Kit: Internal IT Helpdesk
 app:
-  name: "Open Support Desk - IT Helpdesk"
+  name: "Orbit Mailroom - IT Helpdesk"
   version: "1.0.0"
 
 business:

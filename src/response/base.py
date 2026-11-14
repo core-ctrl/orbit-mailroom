@@ -1,5 +1,5 @@
-"""
-Base interface for Email Senders in Open Support Desk.
+﻿"""
+Base interface for Email Senders in Orbit Mailroom.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
-"""
-Email processor for Open Support Desk.
+﻿"""
+Email processor for Orbit Mailroom.
 
 Converts a raw email dict (from JSON or IMAP) into a structured Email object.
 Parses RFC-5322 threading headers (Message-ID, In-Reply-To, References, Thread-Index)

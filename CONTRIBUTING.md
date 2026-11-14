@@ -1,12 +1,12 @@
-# Contributing to Open Support Desk 🤝
+# Contributing to Orbit Mailroom 🤝
 
-Thank you for your interest in contributing to Open Support Desk! We welcome contributions to add new AI providers, email integrations, vector stores, documentation, or starter kits.
+Thank you for your interest in contributing to Orbit Mailroom! We welcome contributions to add new AI providers, email integrations, vector stores, documentation, or starter kits.
 
 ---
 
 ## 🏗️ Architecture & Extension Guide
 
-Open Support Desk uses pluggable interfaces (`BaseLLMProvider`, `BaseEmailSource`, `BaseEmailSender`). Adding a new integration requires adding **only one file** without rewriting existing pipeline logic.
+Orbit Mailroom uses pluggable interfaces (`BaseLLMProvider`, `BaseEmailSource`, `BaseEmailSender`). Adding a new integration requires adding **only one file** without rewriting existing pipeline logic.
 
 ### Adding a New AI / LLM Provider
 

@@ -2,13 +2,23 @@
 
 All notable changes to **Orbit Mailroom** will be documented in this file.
 
-## [1.2.0] - 2026-11-10
+## [1.2.0] - 2026-11-14
 
-### Added & Enhanced (Self-Hosting & Container Readiness)
-- **Production Multi-Stage Dockerfile:** Multi-arch build (`linux/amd64`, `linux/arm64`) using `python:3.11-slim`, non-root user `mailroom` (UID 10001), and runtime separation.
-- **Strict `.dockerignore`:** Excludes `.env`, local SQLite files, ChromaDB stores, logs, virtual environments, and caches from container context.
-- **Container Healthcheck (`/healthz`):** Web server endpoint reporting database connectivity, queue metrics, and configuration status without exposing sensitive credentials.
-- **Graceful Termination Handling:** Requeues in-flight `processing` jobs back to `pending` in `JobQueue` on `SIGTERM` / `SIGINT` to prevent ticket loss during container updates or restarts.
+### Added & Enhanced (Container Hardening & Docker Compose Multi-Profile)
+- **Production Multi-Stage Dockerfile:** Multi-arch build (`linux/amd64`, `linux/arm64`) using `python:3.11-slim`, non-root user `mailroom` (UID 10001), and pre-created volume mount ownership.
+- **Docker Compose Profiles:**
+  - Default profile: Connects to cloud AI or host Ollama, binds safely to loopback (`127.0.0.1:8080`), with 45s `stop_grace_period` and persistent named volumes (`orbit_mailroom_data`, `orbit_mailroom_config`, `orbit_mailroom_logs`).
+  - `--profile local`: Bundles official Ollama container for 100% offline self-hosting with one command.
+  - `--profile worker`: Runs a dedicated headless worker container decoupled from the web dashboard.
+  - `--profile proxy`: Automated TLS reverse proxy using Caddy with security headers (`Strict-Transport-Security`, `X-Frame-Options`).
+- **Graceful Shutdown & Duplicate-Reply Prevention:**
+  - Centralized `ShutdownCoordinator` ensures clean LIFO termination without signal conflicts between UI and worker threads.
+  - Workers wait for in-flight jobs up to a shared monotonic grace period (`shutdown_grace_period_s`).
+  - Atomic `reply_sent` markers in both SQLite `processed_emails` and `job_queue` prevent duplicate email dispatch even if interrupted mid-flight.
+- **Hardened `/healthz` Endpoint:**
+  - Returns HTTP 503 when database connectivity fails.
+  - Returns minimal `{"status": "ok"}` to public callers without leaking queue or config internals.
+  - Provides diagnostic details to localhost / authenticated operators without ever prompting for basic auth.
 
 ## [1.1.0] - 2026-11-10
 

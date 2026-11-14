@@ -1,5 +1,5 @@
 """
-SQLite database manager for Open Support Desk.
+SQLite database manager for Orbit Mailroom.
 
 Single source of truth for support tickets, review status, conversation threads,
 and audit history with WAL mode and sensible indexing.
@@ -258,6 +258,42 @@ class DatabaseManager:
                 "escalated": escalated,
                 "categories": categories,
             }
+
+    def ping(self) -> bool:
+        """Lightweight check to verify SQLite connectivity and table access."""
+        try:
+            with self._connect() as conn:
+                row = conn.execute("SELECT 1").fetchone()
+                return bool(row and row[0] == 1)
+        except Exception as exc:
+            logger.warning("DatabaseManager ping failed: %s", exc)
+            return False
+
+    def is_reply_sent(self, email_id: str) -> bool:
+        """Check if an email response was already dispatched for email_id."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "SELECT is_sent FROM processed_emails WHERE email_id = ?",
+                (email_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                return False
+            return bool(row["is_sent"] == 1 or row["is_sent"])
+
+    def mark_reply_sent(self, email_id: str) -> bool:
+        """Atomically record that an email response was dispatched."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE processed_emails
+                SET is_sent = 1, status = 'SENT', processed_at = ?
+                WHERE email_id = ?
+                """,
+                (datetime.now().isoformat(), email_id),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self._path), timeout=30.0)

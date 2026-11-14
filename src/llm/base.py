@@ -1,5 +1,5 @@
-"""
-Base interface for AI / LLM Providers in Open Support Desk.
+﻿"""
+Base interface for AI / LLM Providers in Orbit Mailroom.
 """
 
 from __future__ import annotations

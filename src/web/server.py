@@ -1,10 +1,11 @@
 """
-Lightweight Web Dashboard & Human Review Queue for Open Support Desk.
+Lightweight Web Dashboard & Human Review Queue for Orbit Mailroom.
 
 Runs on standard library http.server (Zero external dependencies).
 """
 
 from __future__ import annotations
+import sys
 import json
 import urllib.parse
 try:
@@ -20,6 +21,7 @@ from src.utils.database import DatabaseManager
 from src.excel.excel_manager import ExcelManager
 from src.queue.job_queue import JobQueue
 from src.response.factory import get_email_sender
+from src.utils.shutdown import shutdown_coordinator
 
 DASHBOARD_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -212,37 +214,53 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(DASHBOARD_HTML.encode("utf-8"))
         elif parsed.path == "/healthz":
-            # Health check endpoint for containers, orchestrators, and uptime probes
+            # Health check endpoint for containers, orchestrators, and uptime probes.
+            # Never requires password authentication.
             db_connected = False
             try:
-                if hasattr(self, "db") and self.db:
-                    self.db.get_stats()
-                    db_connected = True
+                if hasattr(self, "db") and self.db is not None:
+                    db_connected = bool(self.db.ping())
             except Exception:
                 db_connected = False
 
-            q_stats = self.queue.get_queue_stats() if hasattr(self, "queue") and self.queue else {}
-            cfg = getattr(self, "config", {})
-            ai_cfg = cfg.get("ai", {})
-            email_cfg = cfg.get("email", {})
+            # Check if caller is local/internal or presents auth
+            client_ip = ""
+            if hasattr(self, "client_address") and self.client_address:
+                client_ip = self.client_address[0]
 
-            ai_configured = bool(ai_cfg.get("model") or ai_cfg.get("provider"))
-            email_configured = bool(email_cfg.get("username") or email_cfg.get("source") == "json")
+            headers = getattr(self, "headers", {}) or {}
+            forwarded = headers.get("X-Forwarded-For") or headers.get("X-Real-IP")
+            auth_header = headers.get("Authorization") or ""
+            is_localhost = client_ip in ("127.0.0.1", "::1", "localhost", "testclient") and not forwarded
 
-            health_info = {
-                "status": "ok" if db_connected else "degraded",
-                "version": cfg.get("app", {}).get("version", "1.1.0"),
-                "database": "connected" if db_connected else "unreachable",
-                "queue": q_stats,
-                "ai_configured": ai_configured,
-                "email_configured": email_configured,
-                "safe_mode": not cfg.get("safety", {}).get("auto_send", False),
-            }
+            if is_localhost or auth_header:
+                # Detailed diagnostic info for localhost or authenticated operators
+                q_stats = self.queue.get_queue_stats() if hasattr(self, "queue") and self.queue else {}
+                cfg = getattr(self, "config", {})
+                ai_cfg = cfg.get("ai", {})
+                email_cfg = cfg.get("email", {})
+                ai_configured = bool(ai_cfg.get("model") or ai_cfg.get("provider"))
+                email_configured = bool(email_cfg.get("username") or email_cfg.get("source") == "json")
+
+                payload = {
+                    "status": "ok" if db_connected else "unavailable",
+                    "version": cfg.get("app", {}).get("version", "1.2.0"),
+                    "database": "connected" if db_connected else "unreachable",
+                    "queue": q_stats,
+                    "ai_configured": ai_configured,
+                    "email_configured": email_configured,
+                    "safe_mode": not cfg.get("safety", {}).get("auto_send", False),
+                }
+            else:
+                # Minimal public response to avoid leaking internal operational details
+                payload = {
+                    "status": "ok" if db_connected else "unavailable",
+                }
 
             self.send_response(200 if db_connected else 503)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps(health_info).encode("utf-8"))
+            self.wfile.write(json.dumps(payload).encode("utf-8"))
         elif parsed.path == "/api/queue":
             q_stats = self.queue.get_queue_stats() if hasattr(self, "queue") and self.queue else {}
             self.send_response(200)
@@ -389,19 +407,21 @@ def start_dashboard(port: int = 8080, config_path: str = "config/config.yaml") -
     DashboardHandler.config = config
     server = ServerClass(("0.0.0.0", port), DashboardHandler)
 
-    import signal
-    def _sig_handler(signum, frame):
-        print(f"\nReceived termination signal ({signum}). Shutting down gracefully...")
+    def _shutdown() -> None:
+        print("\nShutting down dashboard server...")
         if queue:
             queue.requeue_in_flight_jobs()
-        server.server_close()
-        sys.exit(0)
+        try:
+            server.shutdown()
+        except Exception:
+            pass
+        try:
+            server.server_close()
+        except Exception:
+            pass
 
-    try:
-        signal.signal(signal.SIGTERM, _sig_handler)
-        signal.signal(signal.SIGINT, _sig_handler)
-    except (ValueError, AttributeError):
-        pass
+    shutdown_coordinator.register(_shutdown, name="DashboardServer")
+    shutdown_coordinator.install_signal_handlers()
 
     print(f"\n🚀 Orbit Mailroom Dashboard running at: http://localhost:{port}")
     print("Press Ctrl+C to stop the dashboard server.\n")
@@ -409,7 +429,7 @@ def start_dashboard(port: int = 8080, config_path: str = "config/config.yaml") -
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping dashboard server.")
-        server.server_close()
+        _shutdown()
 
 
 if __name__ == "__main__":

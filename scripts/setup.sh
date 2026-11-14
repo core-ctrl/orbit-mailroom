@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 # ==============================================================================
 # AI Support Email Analysis System - Setup Script
 # ==============================================================================
@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
 echo "=============================================="
-echo "  Open Support Desk - Setup"
+echo "  Orbit Mailroom - Setup"
 echo "=============================================="
 
 # ----------------------------------------------------------

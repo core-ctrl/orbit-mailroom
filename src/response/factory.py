@@ -1,5 +1,5 @@
-"""
-Email Sender Factory for Open Support Desk.
+﻿"""
+Email Sender Factory for Orbit Mailroom.
 """
 
 from __future__ import annotations
