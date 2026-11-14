@@ -1,0 +1,39 @@
+# Environments and Secrets
+.env
+.env.*
+!.env.example
+config/.env
+config/.env.*
+!config/.env.example
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Data and Databases
+data/emails.db
+data/*.db
+data/*.sqlite3
+data/tracking.xlsx
+data/*.xlsx
+data/~$*
+data/chroma_db/
+data/processing_state.json
+
+# Logs
+logs/
+*.log
+
+# OS generated files
+.DS_Store
+Thumbs.db

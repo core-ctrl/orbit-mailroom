@@ -1,0 +1,34 @@
+[
+  {
+    "id": "prod-starter",
+    "name": "Acme Cloud Starter Plan",
+    "price": "$29/month",
+    "link": "https://acmecloud.io/pricing/starter",
+    "is_basic": true,
+    "desc": "Perfect for small teams and developers. Includes up to 5 team members, 100 GB cloud storage, standard API access, and email support with a 24-hour turnaround time."
+  },
+  {
+    "id": "prod-pro",
+    "name": "Acme Cloud Professional Plan",
+    "price": "$99/month",
+    "link": "https://acmecloud.io/pricing/pro",
+    "is_basic": false,
+    "desc": "Designed for growing companies. Includes up to 25 team members, 1 TB high-speed storage, high-throughput API gateway access (1,000 req/min), automated daily backups, and priority support."
+  },
+  {
+    "id": "prod-enterprise",
+    "name": "Acme Cloud Enterprise Plan",
+    "price": "$299/month",
+    "link": "https://acmecloud.io/pricing/enterprise",
+    "is_basic": false,
+    "desc": "Full enterprise scalability. Unlimited team members, custom dedicated storage pools, 99.99% uptime SLA, Enterprise SSO/SAML integration, dedicated support engineer, and 24/7 incident response."
+  },
+  {
+    "id": "prod-api-addon",
+    "name": "Acme High-Performance API Gateway Addon",
+    "price": "$49/month",
+    "link": "https://acmecloud.io/addons/api-gateway",
+    "is_basic": true,
+    "desc": "Boost API rate limits and throughput for heavy workloads. Adds 5,000 requests/minute, edge caching, and detailed latency metrics to any active plan."
+  }
+]

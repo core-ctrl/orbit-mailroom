@@ -1,0 +1,36 @@
+# Open Support Desk - Starter Kit: SaaS & Cloud Platform
+app:
+  name: "Open Support Desk - SaaS"
+  version: "1.0.0"
+
+business:
+  name: "Acme Cloud"
+  support_email: "support@acmecloud.io"
+  website: "https://acmecloud.io"
+  tone: "professional, empathetic, and concise"
+  signature: "Best regards,\nAcme Cloud Support Team\nhttps://acmecloud.io"
+  working_hours: "Mon-Fri 09:00 - 18:00 UTC"
+  escalation_contact: "escalations@acmecloud.io"
+
+safety:
+  auto_send: false
+  confidence_threshold: 0.70
+  max_daily_sends: 50
+  pii_redaction: true
+  escalate_keywords: ["lawsuit", "legal", "chargeback", "refund", "breach", "vulnerability"]
+
+categories:
+  technical_support: { action: "draft_rag", priority_default: "high" }
+  sales_inquiry: { action: "draft_catalog", priority_default: "medium" }
+  billing: { action: "draft_rag", priority_default: "high" }
+  spam_promotional: { action: "ignore", priority_default: "low" }
+
+ai:
+  provider: "ollama"
+  model: "llama3.2:1b"
+  base_url: "http://localhost:11434"
+  temperature: 0.3
+
+email:
+  source: "json"
+  json_path: "data/sample_emails.json"

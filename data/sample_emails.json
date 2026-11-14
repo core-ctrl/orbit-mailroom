@@ -1,0 +1,23 @@
+[
+  {
+    "id": "email-001",
+    "sender": "Alex Mercer <alex.mercer@innovatetech.com>",
+    "subject": "Inquiry regarding Acme Cloud Professional Plan upgrade",
+    "body": "Hello Support Team,\n\nMy name is Alex Mercer and I lead engineering at InnovateTech. We currently have 15 developers and are exceeding the API rate limits on our Starter account.\n\nWe are looking to upgrade to the Professional Plan or Enterprise Plan. Could you clarify:\n1. Does the Professional Plan support 1,000 API requests per minute across our whole team?\n2. What is the process for adding additional team members?\n3. Do you offer an annual discount if we pay upfront?\n\nWe would appreciate a quick response so we can complete our budgeting this week.\n\nBest regards,\nAlex Mercer\nHead of Engineering, InnovateTech",
+    "received_at": "2026-06-10T09:15:00"
+  },
+  {
+    "id": "email-002",
+    "sender": "Samantha Reed <samantha@apexlogistics.io>",
+    "subject": "API Gateway returning 401 Unauthorized errors",
+    "body": "Hi Support,\n\nOur automated sync job suddenly started receiving HTTP 401 Unauthorized errors when connecting to https://api.acmecloud.io/v1/telemetry starting this morning around 8:00 AM.\n\nWe confirmed our API key is still present in our production secrets manager. Is there an active incident or did our key expire? Please let us know the troubleshooting steps to restore access immediately as this is affecting our production data ingestion.\n\nThank you,\nSamantha Reed\nLead DevOps Engineer, Apex Logistics",
+    "received_at": "2026-06-10T11:30:00"
+  },
+  {
+    "id": "email-003",
+    "sender": "David Miller <billing@nexustools.org>",
+    "subject": "Question regarding invoice receipt and wire payment",
+    "body": "Hi Team,\n\nOur finance department needs a copy of our latest invoice for June and would like to switch our payment method from credit card to ACH / wire transfer for annual billing.\n\nCould you please guide us on where to download the PDF invoice and send us the ACH payment instructions?\n\nThanks,\nDavid Miller\nOperations Director, Nexus Tools",
+    "received_at": "2026-06-10T14:00:00"
+  }
+]

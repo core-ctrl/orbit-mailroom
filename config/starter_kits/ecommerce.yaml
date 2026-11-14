@@ -1,0 +1,35 @@
+# Open Support Desk - Starter Kit: E-Commerce Store
+app:
+  name: "Open Support Desk - E-Commerce"
+  version: "1.0.0"
+
+business:
+  name: "Nordic Apparel"
+  support_email: "help@nordicapparel.com"
+  website: "https://nordicapparel.com"
+  tone: "warm, friendly, and helpful"
+  signature: "Warm regards,\nNordic Apparel Customer Care\nhttps://nordicapparel.com"
+  working_hours: "Everyday 08:00 - 20:00 EST"
+  escalation_contact: "supervisor@nordicapparel.com"
+
+safety:
+  auto_send: false
+  confidence_threshold: 0.75
+  max_daily_sends: 100
+  pii_redaction: true
+  escalate_keywords: ["chargeback", "stolen", "counterfeit", "fraud", "lawyer"]
+
+categories:
+  order_status: { action: "draft_rag", priority_default: "medium" }
+  returns_refunds: { action: "flag_human", priority_default: "high" }
+  product_questions: { action: "draft_catalog", priority_default: "medium" }
+  shipping_delay: { action: "draft_rag", priority_default: "high" }
+
+ai:
+  provider: "ollama"
+  model: "llama3.2:1b"
+  temperature: 0.2
+
+email:
+  source: "json"
+  json_path: "data/sample_emails.json"

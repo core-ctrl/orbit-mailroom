@@ -1,0 +1,79 @@
+# ==============================================================================
+# Response Templates Configuration
+# ==============================================================================
+
+templates:
+  technical_support:
+    subject_prefix: "Re: "
+    body: |
+      Dear {contact_name},
+
+      Thank you for reaching out to {business_name} Support.
+
+      We have reviewed your inquiry regarding {product}:
+      "{requirement}"
+
+      Based on our technical documentation, here is our recommended solution:
+
+      {solution}
+
+      {citations}
+
+      If you have any further questions or if this does not fully resolve your issue, please reply directly to this email and our engineering team will assist you.
+
+      {signature}
+
+  sales_inquiry:
+    subject_prefix: "Re: "
+    body: |
+      Dear {contact_name},
+
+      Thank you for your interest in {business_name}!
+
+      We have analyzed your requirements:
+      "{requirement}"
+
+      Here is our product and licensing recommendation:
+
+      {solution}
+
+      You can review full details and get started directly at:
+      {website}
+
+      Please feel free to reply if you would like to schedule a product walkthrough or discuss custom plan options.
+
+      {signature}
+
+  billing:
+    subject_prefix: "Re: "
+    body: |
+      Dear {contact_name},
+
+      Thank you for contacting the {business_name} Billing Team.
+
+      Regarding your billing inquiry:
+      "{requirement}"
+
+      {solution}
+
+      For your security, account billing details can also be managed anytime via our self-service customer portal at {website}/billing.
+
+      {signature}
+
+  general:
+    subject_prefix: "Re: "
+    body: |
+      Dear {contact_name},
+
+      Thank you for contacting {business_name}.
+
+      Regarding your inquiry:
+      "{requirement}"
+
+      {solution}
+
+      Please let us know if there is anything else we can do to assist you.
+
+      {signature}
+
+default_template: "general"

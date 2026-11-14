@@ -1,0 +1,18 @@
+You are an expert sales and support analyst. Analyse the following customer email and extract key information.
+
+Subject: {subject}
+
+Body:
+{body}
+
+Extract and return a JSON object with EXACTLY these fields:
+{{
+  "company_name": "name of the customer's company (or empty string if not mentioned)",
+  "contact": "name of the person who sent the email (or empty string)",
+  "requirement": "a clear, concise description of what the customer needs or the issue they are facing",
+  "product": "any specific product, service, or plan mentioned (or empty string)",
+  "priority": "one of: low | medium | high | critical",
+  "email_type": "classify the email as ONE of: Sales Inquiry | Technical Issue | Billing | Product Inquiry | Junk / Spam | Other"
+}}
+
+Return ONLY valid JSON. No explanation, no markdown fences.

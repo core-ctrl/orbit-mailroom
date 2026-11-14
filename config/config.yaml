@@ -1,0 +1,104 @@
+# ==============================================================================
+# Open Support Desk - Configuration
+# ==============================================================================
+
+app:
+  name: "Open Support Desk"
+  version: "1.0.0"
+
+# ------------------------------------------------------------------------------
+# Business Profile (No hardcoding in prompts or code)
+# ------------------------------------------------------------------------------
+business:
+  name: "Acme Cloud"
+  support_email: "support@acmecloud.io"
+  website: "https://acmecloud.io"
+  tone: "professional, empathetic, and concise"
+  signature: "Best regards,\nAcme Cloud Support Team\nhttps://acmecloud.io"
+  working_hours: "Mon-Fri 09:00 - 18:00 UTC"
+  escalation_contact: "escalations@acmecloud.io"
+
+# ------------------------------------------------------------------------------
+# Safety & Autonomy Controls (Safe By Default)
+# ------------------------------------------------------------------------------
+safety:
+  auto_send: false              # Safe by default: false = save as draft for human review
+  confidence_threshold: 0.70    # Below this, ticket is flagged for human escalation
+  max_daily_sends: 50           # Circuit-breaker maximum sends per day
+  pii_redaction: true           # Mask emails/phones before sending to LLM
+  escalate_keywords:
+    - "lawsuit"
+    - "legal"
+    - "attorney"
+    - "chargeback"
+    - "refund"
+    - "breach"
+    - "vulnerability"
+    - "unacceptable"
+
+# ------------------------------------------------------------------------------
+# Email Connection (IMAP / SMTP)
+# ------------------------------------------------------------------------------
+email:
+  source: "json"                # "imap" for live inbox, "json" for offline test data
+  json_path: "data/sample_emails.json"
+  imap_server: "imap.gmail.com"
+  imap_port: 993
+  smtp_server: "smtp.gmail.com"
+  smtp_port: 587
+  username: ""
+  password: ""
+
+# ------------------------------------------------------------------------------
+# AI Provider (Pluggable)
+# ------------------------------------------------------------------------------
+ai:
+  provider: "ollama"            # "ollama", "openai", "groq", "anthropic", "mock"
+  model: "llama3.2:1b"
+  base_url: "http://localhost:11434"
+  api_key: ""
+  temperature: 0.3
+  max_tokens: 2048
+  timeout: 120
+  retry_attempts: 3
+  retry_delay: 2
+
+# Legacy alias for backward compatibility
+ollama:
+  base_url: "http://localhost:11434"
+  model: "llama3.2:1b"
+  temperature: 0.3
+  max_tokens: 2048
+  timeout: 120
+  retry_attempts: 3
+  retry_delay: 2
+
+# ------------------------------------------------------------------------------
+# Knowledge Base (RAG & Catalog)
+# ------------------------------------------------------------------------------
+chroma:
+  persist_directory: "data/chroma_db"
+  collection_name: "support_docs"
+  embedding_model: "all-MiniLM-L6-v2"
+  docs_directory: "data/docs"
+  max_results: 4
+
+catalog:
+  enabled: true
+  path: "data/product_catalog.json"
+
+# ------------------------------------------------------------------------------
+# Output & Storage
+# ------------------------------------------------------------------------------
+output:
+  excel_path: "data/tracking.xlsx"
+  state_file: "data/processing_state.json"
+  database_path: "data/emails.db"
+
+# ------------------------------------------------------------------------------
+# Logging
+# ------------------------------------------------------------------------------
+logging:
+  level: "INFO"
+  file: "logs/app.log"
+  console_output: true
